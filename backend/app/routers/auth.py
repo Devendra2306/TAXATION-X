@@ -4,6 +4,13 @@ from sqlalchemy.orm import Session
 from datetime import timedelta
 import jwt
 import logging
+import requests
+from google.oauth2 import id_token as google_id_token
+from google.auth.transport import requests as google_requests
+
+# Persistent connection pool for Google public certificate verification
+_cached_session = requests.Session()
+_google_request_adapter = google_requests.Request(session=_cached_session)
 
 from .. import models, schemas
 from ..database import get_db
@@ -88,7 +95,7 @@ def login_for_access_token(request: Request, form_data: OAuth2PasswordRequestFor
     access_token = security.create_access_token(
         data={"sub": user.email}, expires_delta=access_token_expires
     )
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {"access_token": access_token, "token_type": "bearer", "user": user}
 
 
 @router.post("/google", response_model=schemas.Token)
@@ -99,15 +106,12 @@ def google_login(request: Request, auth_data: schemas.GoogleAuthRequest, db: Ses
     Verifies the Firebase ID token server-side before trusting any user data.
     If user doesn't exist, creates them silently. Returns standard JWT token.
     """
-    from google.oauth2 import id_token as google_id_token
-    from google.auth.transport import requests as google_requests
-    
     try:
-        # Verify the Firebase ID token with Google's servers
+        # Verify the Firebase ID token with Google's servers using persistent session
         audience = settings.FIREBASE_PROJECT_ID if settings.FIREBASE_PROJECT_ID else None
         decoded_token = google_id_token.verify_firebase_token(
             auth_data.id_token,
-            google_requests.Request(),
+            _google_request_adapter,
             audience=audience,
         )
     except Exception as e:
@@ -146,7 +150,7 @@ def google_login(request: Request, auth_data: schemas.GoogleAuthRequest, db: Ses
     access_token = security.create_access_token(
         data={"sub": user.email}, expires_delta=access_token_expires
     )
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {"access_token": access_token, "token_type": "bearer", "user": user}
 
 
 @router.get("/me", response_model=schemas.UserOut)

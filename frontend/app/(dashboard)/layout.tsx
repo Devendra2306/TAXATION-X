@@ -63,8 +63,14 @@ export default function DashboardLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pageKey = pathname.split('/').pop() || 'dashboard';
 
-  const [userName, setUserName] = useState('Loading...');
-  const [userInitials, setUserInitials] = useState('..');
+  const [userName, setUserName] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
+  const [userInitials, setUserInitials] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('verified_name');
+      if (stored) return stored.substring(0, 2).toUpperCase();
+    }
+    return 'TP';
+  });
   const [userPan, setUserPan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') || '' : ''));
   const [filingDropdownOpen, setFilingDropdownOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -92,17 +98,15 @@ export default function DashboardLayout({
           setUserName(name);
           setUserInitials(name.substring(0, 2).toUpperCase());
           if (data.pan) setUserPan(data.pan);
-        } else {
-          // Token invalid or expired
+        } else if (res.status === 401) {
+          // Token is definitely invalid or expired
           localStorage.removeItem('access_token');
           const dest = encodeURIComponent(pathname || '/dashboard');
           router.push(`/login?redirect=${dest}`);
         }
       } catch (err) {
-        console.error('Profile fetch failed:', err);
-        localStorage.removeItem('access_token');
-        const dest = encodeURIComponent(pathname || '/dashboard');
-        router.push(`/login?redirect=${dest}`);
+        // Transient network error or backend wake-up latency — do NOT evict token
+        console.warn('Profile fetch delayed (backend may be warming up):', err);
       }
     };
     fetchProfile();

@@ -32,7 +32,7 @@ export default function DashboardPage() {
 
   // User state
   const [userName, setUserName] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
-  const [userEmail, setUserEmail] = useState('');
+  const [userEmail, setUserEmail] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('user_email') || '' : ''));
   const [pan, setPan] = useState<string | null>(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') : null));
   const [hasForm16] = useState<boolean>(() => (typeof window !== 'undefined' ? Boolean(localStorage.getItem('parsedTaxData')) : false));
   const [isFiled, setIsFiled] = useState<boolean>(() => (typeof window !== 'undefined' ? localStorage.getItem('itr_filed') === 'true' && Boolean(localStorage.getItem('ack_number')) : false));
@@ -61,6 +61,8 @@ export default function DashboardPage() {
               const name = data.full_name || data.email?.split('@')[0] || 'Taxpayer';
               setUserName(name);
               setUserEmail(data.email || '');
+              if (data.full_name) localStorage.setItem('verified_name', data.full_name);
+              if (data.email) localStorage.setItem('user_email', data.email);
               if (data.pan) setPan(data.pan);
             }
           })

@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { ShieldCheck, Loader2, CheckCircle2, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Logo } from '@/components/Logo';
+import { auth } from '@/lib/firebase';
+import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -16,8 +18,13 @@ export default function SignupPage() {
     password: '',
   });
   const [loading, setLoading] = useState(false);
-
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    // Pre-warm backend API to wake up cold starts (e.g. Render/Serverless)
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    fetch(`${API_URL}/health`, { method: 'GET' }).catch(() => {});
+  }, []);
 
   const getDestination = () => {
     if (typeof window !== 'undefined') {
@@ -68,6 +75,14 @@ export default function SignupPage() {
       if (loginResponse.ok) {
         const loginData = await loginResponse.json();
         localStorage.setItem('access_token', loginData.access_token);
+        if (loginData.user?.full_name) {
+          localStorage.setItem('verified_name', loginData.user.full_name);
+        } else if (formData.full_name) {
+          localStorage.setItem('verified_name', formData.full_name);
+        }
+        if (loginData.user?.email) {
+          localStorage.setItem('user_email', loginData.user.email);
+        }
         router.push(getDestination());
       } else {
         router.push('/login?registered=true');
@@ -155,10 +170,8 @@ export default function SignupPage() {
               onClick={async () => {
                 setLoading(true);
                 try {
-                  const { signInWithPopup, GoogleAuthProvider } = await import('firebase/auth');
-                  const { auth } = await import('@/lib/firebase');
-                  
                   const provider = new GoogleAuthProvider();
+                  provider.setCustomParameters({ prompt: 'select_account' });
                   const result = await signInWithPopup(auth, provider);
                   
                   // Firebase provides the user object
@@ -178,6 +191,12 @@ export default function SignupPage() {
                   if (loginResponse.ok) {
                     const data = await loginResponse.json();
                     localStorage.setItem('access_token', data.access_token);
+                    if (data.user?.full_name) {
+                      localStorage.setItem('verified_name', data.user.full_name);
+                    }
+                    if (data.user?.email) {
+                      localStorage.setItem('user_email', data.user.email);
+                    }
                     router.push(getDestination());
                   } else {
                     throw new Error('Failed to login with Google on backend');

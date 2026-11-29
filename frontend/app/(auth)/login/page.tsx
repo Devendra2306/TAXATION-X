@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { CheckCircle2, Phone, Eye, EyeOff, ShieldCheck, Award, Lock, ChevronUp, ChevronDown, Sparkles, TrendingUp, FileCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Logo } from '@/components/Logo';
+import { auth } from '@/lib/firebase';
+import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 
 export default function LoginPage() {
   const [showOtherOptions, setShowOtherOptions] = useState(false);
@@ -17,6 +19,12 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    // Pre-warm backend API to wake up cold starts (e.g. Render/Serverless)
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    fetch(`${API_URL}/health`, { method: 'GET' }).catch(() => {});
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,6 +43,12 @@ export default function LoginPage() {
       }
       const data = await response.json();
       localStorage.setItem('access_token', data.access_token);
+      if (data.user?.full_name) {
+        localStorage.setItem('verified_name', data.user.full_name);
+      }
+      if (data.user?.email) {
+        localStorage.setItem('user_email', data.user.email);
+      }
       const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const redirect = params?.get('redirect');
       router.push(redirect && redirect.startsWith('/') ? redirect : '/dashboard');
@@ -159,10 +173,8 @@ export default function LoginPage() {
               onClick={async () => {
                 setLoading(true);
                 try {
-                  const { signInWithPopup, GoogleAuthProvider } = await import('firebase/auth');
-                  const { auth } = await import('@/lib/firebase');
-                  
                   const provider = new GoogleAuthProvider();
+                  provider.setCustomParameters({ prompt: 'select_account' });
                   const result = await signInWithPopup(auth, provider);
                   
                   const user = result.user;
@@ -181,9 +193,15 @@ export default function LoginPage() {
                   if (loginResponse.ok) {
                     const data = await loginResponse.json();
                     localStorage.setItem('access_token', data.access_token);
+                    if (data.user?.full_name) {
+                      localStorage.setItem('verified_name', data.user.full_name);
+                    }
+                    if (data.user?.email) {
+                      localStorage.setItem('user_email', data.user.email);
+                    }
                     const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-      const redirect = params?.get('redirect');
-      router.push(redirect && redirect.startsWith('/') ? redirect : '/dashboard');
+                    const redirect = params?.get('redirect');
+                    router.push(redirect && redirect.startsWith('/') ? redirect : '/dashboard');
                   } else {
                     throw new Error('Failed to login with Google on backend');
                   }
