@@ -1,0 +1,2 @@
+# Exclude generated Archify diagram exports from GitHub language statistics.
+/.archify/**/*.html linguist-generated
