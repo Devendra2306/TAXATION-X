@@ -3,6 +3,9 @@ import pytest
 
 # Ensure standard test environment variables are loaded before any app module imports Settings
 os.environ.setdefault("JWT_SECRET_KEY", "test_super_secure_random_jwt_secret_key_for_testing_only_123456789")
+os.environ["FIREBASE_PROJECT_ID"] = "firebase-test-project"
+os.environ["PAYU_KEY"] = "mock-payu-key"
+os.environ["PAYU_SALT"] = "mock-payu-salt"
 os.environ.setdefault("DEMO_MODE", "true")
 os.environ.setdefault("EXTERNAL_API_KEY", "test_mock_sandbox_api_key")
 os.environ.setdefault("EXTERNAL_API_SECRET", "test_mock_sandbox_api_secret")

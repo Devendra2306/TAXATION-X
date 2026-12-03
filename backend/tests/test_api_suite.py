@@ -2,10 +2,12 @@ import pytest
 import io
 from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.config import Settings, settings
 from app.database import Base, get_db
 from app.main import app
 from app.models.user import User
@@ -196,14 +198,34 @@ def test_auth_read_me_invalid_token(client):
 def test_auth_google_login_success(client):
     mock_decoded_token = {
         "email": "google_user@ofstax.in",
-        "name": "Google Verified User"
+        "name": "Google Verified User",
+        "iss": f"https://securetoken.google.com/{settings.FIREBASE_PROJECT_ID}",
+        "email_verified": True,
     }
-    with patch("google.oauth2.id_token.verify_firebase_token", return_value=mock_decoded_token):
+    with patch("google.oauth2.id_token.verify_firebase_token", return_value=mock_decoded_token) as verify:
         res = client.post("/api/auth/google", json={"id_token": "valid_firebase_test_token"})
         assert res.status_code == 200
         data = res.json()
         assert "access_token" in data
         assert data["token_type"] == "bearer"
+        assert verify.call_args.kwargs["audience"] == settings.FIREBASE_PROJECT_ID
+
+
+def test_firebase_project_id_is_required(monkeypatch):
+    monkeypatch.delenv("FIREBASE_PROJECT_ID")
+    with pytest.raises(ValidationError, match="FIREBASE_PROJECT_ID"):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(("issuer", "email_verified"), [
+    ("https://securetoken.google.com/firebase-test-project", False),
+    ("https://securetoken.google.com/other-project", True),
+])
+def test_auth_google_login_rejects_untrusted_claims(client, auth_user, issuer, email_verified):
+    claims = {"email": auth_user.email, "iss": issuer, "email_verified": email_verified}
+    with patch("google.oauth2.id_token.verify_firebase_token", return_value=claims):
+        res = client.post("/api/auth/google", json={"id_token": "firebase_test_token"})
+    assert res.status_code == 401
 
 
 def test_auth_google_login_invalid_token(client):
@@ -380,7 +402,9 @@ def test_payment_initiate_success(client, auth_headers):
         "productinfo": "ITR-1 Assisted E-Filing Plan",
         "firstname": "Devendra",
         "email": "devendra@ofstax.in",
-        "phone": "9876543210"
+        "phone": "9876543210",
+        "surl": "https://example.com/checkout",
+        "furl": "https://example.com/checkout",
     }
     res = client.post("/api/payment/initiate", headers=auth_headers, json=payload)
     assert res.status_code == 200
@@ -391,6 +415,8 @@ def test_payment_initiate_success(client, auth_headers):
     assert "action_url" in data
     assert "params" in data
     assert data["params"]["amount"] == "499.00"
+    assert data["params"]["surl"] == f"{settings.BACKEND_URL.rstrip('/')}/api/payment/callback/success"
+    assert data["params"]["furl"] == f"{settings.BACKEND_URL.rstrip('/')}/api/payment/callback/failure"
 
 
 def test_payment_initiate_invalid_amount(client, auth_headers):
@@ -402,8 +428,7 @@ def test_payment_initiate_invalid_amount(client, auth_headers):
     assert res.status_code == 422
 
 
-def test_payment_simulate_success_and_get_status(client, auth_headers, db_session):
-    # 1. Initiate a transaction
+def test_removed_payment_simulator_leaves_payment_pending(client, auth_headers):
     init_res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
@@ -412,39 +437,58 @@ def test_payment_simulate_success_and_get_status(client, auth_headers, db_sessio
     assert init_res.status_code == 200
     txnid = init_res.json()["txnid"]
 
-    # 2. Check initial pending status
-    status_res = client.get(f"/api/payment/status/{txnid}")
-    assert status_res.status_code == 200
-    assert status_res.json()["status"] == "pending"
-
-    # 3. Simulate success
     sim_res = client.post(
         "/api/payment/simulate-success",
         json={"txnid": txnid, "status": "success"}
     )
-    assert sim_res.status_code == 200
-    assert sim_res.json()["status"] == "success"
-
-    # 4. Verify updated status
-    status_res2 = client.get(f"/api/payment/status/{txnid}")
-    assert status_res2.status_code == 200
-    assert status_res2.json()["status"] == "success"
+    assert sim_res.status_code == 404
+    assert client.get(f"/api/payment/status/{txnid}").status_code == 401
+    status_res = client.get(f"/api/payment/status/{txnid}", headers=auth_headers)
+    assert status_res.status_code == 200
+    assert status_res.json()["status"] == "pending"
 
 
-def test_payment_simulate_nonexistent_transaction(client):
+def test_payment_initiate_requires_credentials(client, auth_headers, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "PAYU_SALT", "")
     res = client.post(
-        "/api/payment/simulate-success",
-        json={"txnid": "NONEXISTENT_TXN_999", "status": "success"}
+        "/api/payment/initiate",
+        headers=auth_headers,
+        json={"amount": 499.0, "productinfo": "Plan A"},
     )
+    assert res.status_code == 503
+    assert db_session.query(Payment).count() == 0
+
+
+def test_payment_status_nonexistent_transaction(client, auth_headers):
+    res = client.get("/api/payment/status/UNKNOWN_TXN_123", headers=auth_headers)
     assert res.status_code == 404
 
 
-def test_payment_status_nonexistent_transaction(client):
-    res = client.get("/api/payment/status/UNKNOWN_TXN_123")
-    assert res.status_code == 404
+def test_payment_status_is_private_and_identifies_legacy_simulation(client, auth_headers, auth_user, db_session):
+    payment = Payment(
+        user_id=auth_user.id,
+        txnid="LEGACY_TXN",
+        amount=499.0,
+        productinfo="Plan A",
+        status="success",
+        payu_mihpayid="SIMULATED_TEST_MIHPAYID",
+    )
+    other_user = User(email="other@example.com", full_name="Other User", hashed_password="unused")
+    db_session.add_all([payment, other_user])
+    db_session.commit()
+
+    url = "/api/payment/status/LEGACY_TXN"
+    other_token = create_access_token({"sub": other_user.email})
+    assert client.get(url, headers={"Authorization": f"Bearer {other_token}"}).status_code == 404
+    assert client.get(url, headers=auth_headers).json()["status"] == "simulated"
 
 
-def test_payment_callback_success_redirect(client, auth_headers, db_session):
+@pytest.mark.parametrize(("hash_valid", "amount", "expected_status"), [
+    (True, "499.00", "success"),
+    (False, "499.00", "pending"),
+    (True, "999.00", "pending"),
+])
+def test_payment_callback_success_redirect(client, auth_headers, hash_valid, amount, expected_status):
     init_res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
@@ -455,16 +499,23 @@ def test_payment_callback_success_redirect(client, auth_headers, db_session):
     form_payload = {
         "txnid": txnid,
         "status": "success",
+        "amount": amount,
+        "productinfo": "Plan A",
         "mihpayid": "PAYU_MIHPAYID_12345",
         "mode": "CC",
         "bank_ref_num": "BANK_REF_987"
     }
 
-    with patch.object(PayUService, "verify_response_hash", return_value=True):
+    with patch.object(PayUService, "verify_response_hash", return_value=hash_valid):
         res = client.post("/api/payment/callback/success", data=form_payload, follow_redirects=False)
         assert res.status_code == 303
-        assert "export?payment=success" in res.headers["location"]
-        assert f"txnid={txnid}" in res.headers["location"]
+        expected_redirect = (
+            f"/export?payment=success&txnid={txnid}"
+            if expected_status == "success" else "/select-plan?payment=error"
+        )
+        assert res.headers["location"].endswith(expected_redirect)
+
+    assert client.get(f"/api/payment/status/{txnid}", headers=auth_headers).json()["status"] == expected_status
 
 
 def test_payment_callback_failure_redirect(client, auth_headers, db_session):
@@ -481,10 +532,16 @@ def test_payment_callback_failure_redirect(client, auth_headers, db_session):
         "errorMessage": "Bank authentication declined"
     }
 
-    res = client.post("/api/payment/callback/failure", data=form_payload, follow_redirects=False)
+    rejected = client.post("/api/payment/callback/failure", data=form_payload, follow_redirects=False)
+    assert rejected.headers["location"].endswith("/select-plan?payment=error")
+    assert client.get(f"/api/payment/status/{txnid}", headers=auth_headers).json()["status"] == "pending"
+
+    with patch.object(PayUService, "verify_response_hash", return_value=True):
+        res = client.post("/api/payment/callback/failure", data=form_payload, follow_redirects=False)
     assert res.status_code == 303
     assert "select-plan?payment=failed" in res.headers["location"]
     assert f"txnid={txnid}" in res.headers["location"]
+    assert client.get(f"/api/payment/status/{txnid}", headers=auth_headers).json()["status"] == "failed"
 
 
 # ==============================================================================

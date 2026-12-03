@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import uuid
 from typing import Dict, Any, Optional
 from ..config import settings
@@ -54,14 +55,18 @@ class PayUService:
         sha512(salt|status||||||udf5|udf4|udf3|udf2|udf1|email|firstname|productinfo|amount|txnid|key)
         """
         salt = settings.PAYU_SALT
+        key = settings.PAYU_KEY
+        if not salt.strip() or not key.strip() or payload.get("key") != key:
+            return False
         status = payload.get("status", "")
         firstname = payload.get("firstname", "")
         amount = payload.get("amount", "")
         txnid = payload.get("txnid", "")
         productinfo = payload.get("productinfo", "")
         email = payload.get("email", "")
-        key = payload.get("key", settings.PAYU_KEY)
-        received_hash = str(payload.get("hash") or "")
+        received_hash = payload.get("hash")
+        if not isinstance(received_hash, str) or not received_hash.isascii():
+            return False
         additional_charges = payload.get("additionalCharges")
 
         udf1 = payload.get("udf1", "")
@@ -76,7 +81,7 @@ class PayUService:
             hash_string = f"{salt}|{status}||||||{udf5}|{udf4}|{udf3}|{udf2}|{udf1}|{email}|{firstname}|{productinfo}|{amount}|{txnid}|{key}"
 
         calculated_hash = hashlib.sha512(hash_string.encode('utf-8')).hexdigest().lower()
-        return calculated_hash == received_hash.lower()
+        return hmac.compare_digest(calculated_hash, received_hash.lower())
 
     @classmethod
     def prepare_payment_data(
@@ -87,14 +92,12 @@ class PayUService:
         firstname: str,
         email: str,
         phone: str = "9999999999",
-        surl: Optional[str] = None,
-        furl: Optional[str] = None,
         user_id: Optional[int] = None
     ) -> Dict[str, Any]:
         formatted_amount = f"{amount:.2f}"
         backend_url = settings.BACKEND_URL.rstrip('/')
-        surl = surl or f"{backend_url}/api/payment/callback/success"
-        furl = furl or f"{backend_url}/api/payment/callback/failure"
+        surl = f"{backend_url}/api/payment/callback/success"
+        furl = f"{backend_url}/api/payment/callback/failure"
         
         udf1 = str(user_id) if user_id else ""
         

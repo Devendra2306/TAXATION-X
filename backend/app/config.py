@@ -1,6 +1,8 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import field_validator
 import os
+from typing import Annotated
+
+from pydantic import StringConstraints, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Create base dir for sqlite
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,11 +36,9 @@ class Settings(BaseSettings):
     # Demonstration Mode (when False, strict honest errors are raised; when True, safe simulation fallbacks are allowed)
     DEMO_MODE: bool = False
     
-    # PayU Payment Gateway Test Credentials
-    PAYU_KEY: str = "BH6b9r"
-    PAYU_SALT: str = "SdXEkaKbj0fJqijOYSF6mmfCQtqfrVmf"
-    PAYU_CLIENT_ID: str = "85d529228846f396e194c235d7301fdb46f8e31684271765d590a09d98d1d926"
-    PAYU_CLIENT_SECRET: str = "c89d1685babf150c237b071cdd58622d14ad71161878077158049faae7a35c0c"
+    # PayU merchant credentials are provided by the deployment environment.
+    PAYU_KEY: str = ""
+    PAYU_SALT: str = ""
     PAYU_ENV: str = "test"  # test or prod
     PAYU_TEST_URL: str = "https://test.payu.in/_payment"
     PAYU_PROD_URL: str = "https://secure.payu.in/_payment"
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
     
     # Firebase project ID for verifying Google login ID tokens
-    FIREBASE_PROJECT_ID: str = ""
+    FIREBASE_PROJECT_ID: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     
     @field_validator("JWT_SECRET_KEY")
     @classmethod
@@ -61,7 +61,8 @@ class Settings(BaseSettings):
     
     model_config = SettingsConfigDict(
         env_file=(os.path.join(BASE_DIR, ".env"), ".env"),
-        extra="ignore"
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
 settings = Settings()

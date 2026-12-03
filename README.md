@@ -45,7 +45,9 @@ source venv/Scripts/activate  # On Windows
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
-*Note: Make sure you configure your `.env` file with your `GEMINI_API_KEY`, `EXTERNAL_API_KEY`, and `EXTERNAL_API_SECRET`.*
+Copy `backend/.env.example` to `backend/.env` and configure `JWT_SECRET_KEY` and `FIREBASE_PROJECT_ID` before starting the backend. Use the same Firebase project ID as the frontend. Set `GEMINI_API_KEY`, `EXTERNAL_API_KEY`, and `EXTERNAL_API_SECRET` for the integrations you use.
+
+To enable PayU checkout, set `PAYU_KEY` and `PAYU_SALT` in the backend environment. On a deployment, set `BACKEND_URL` and `FRONTEND_URL` to the public HTTPS origins for the API and app.
 
 ### 2. Start the Frontend (Next.js)
 ```bash
