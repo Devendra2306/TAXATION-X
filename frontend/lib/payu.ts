@@ -7,7 +7,6 @@ export interface PayUPaymentPayload {
   amount: number;
   productinfo: string;
   firstname?: string;
-  email?: string;
   phone?: string;
 }
 
@@ -24,7 +23,7 @@ export async function initiatePayUCheckout(payload: PayUPaymentPayload): Promise
   // Get token if user is signed in
   let token: string | null = null;
   if (typeof window !== 'undefined') {
-    token = localStorage.getItem('token') || localStorage.getItem('nex_token');
+    token = localStorage.getItem('access_token') || localStorage.getItem('token') || localStorage.getItem('nex_token');
   }
 
   const headers: Record<string, string> = {
@@ -42,7 +41,6 @@ export async function initiatePayUCheckout(payload: PayUPaymentPayload): Promise
       amount: payload.amount,
       productinfo: payload.productinfo,
       firstname: payload.firstname || 'Taxpayer',
-      email: payload.email || 'taxpayer@ofstax.in',
       phone: payload.phone || '9999999999',
     }),
   });
@@ -76,22 +74,4 @@ export async function initiatePayUCheckout(payload: PayUPaymentPayload): Promise
 
   document.body.appendChild(form);
   form.submit();
-}
-
-/**
- * Test simulation utility for development / instant bypass
- */
-export async function simulatePaymentSuccess(txnid: string): Promise<boolean> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-  try {
-    const res = await fetch(`${apiUrl}/api/payment/simulate-success`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ txnid, status: 'success' }),
-    });
-    return res.ok;
-  } catch (err) {
-    console.error('Simulation error:', err);
-    return false;
-  }
 }

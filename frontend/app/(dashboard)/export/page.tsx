@@ -69,17 +69,30 @@ export default function ExportPage() {
   // Taxpayer details from local storage
   const [pan, setPan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') || '' : ''));
   const [name, setName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
-  const [paymentSuccessTxnid, setPaymentSuccessTxnid] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      const urlParams = new URLSearchParams(window.location.search);
-      const isSuccess = urlParams.get('payment') === 'success';
-      const txnid = urlParams.get('txnid') || localStorage.getItem('last_payment_txnid');
-      if (isSuccess || urlParams.get('payment') === 'simulated' || txnid) {
-        return txnid || 'TEST_PAYU_SUCCESS';
-      }
-    }
-    return null;
-  });
+  const [paymentSuccessTxnid, setPaymentSuccessTxnid] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+    const txnid = new URLSearchParams(window.location.search).get('txnid')
+      || localStorage.getItem('last_payment_txnid');
+    if (!token || !txnid) return;
+
+    const controller = new AbortController();
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    fetch(`${apiUrl}/api/payment/status/${encodeURIComponent(txnid)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payment) => {
+        if (!controller.signal.aborted && payment?.status === 'success') {
+          setPaymentSuccessTxnid(txnid);
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {

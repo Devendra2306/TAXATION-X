@@ -108,20 +108,27 @@ def google_login(request: Request, auth_data: schemas.GoogleAuthRequest, db: Ses
     """
     try:
         # Verify the Firebase ID token with Google's servers using persistent session
-        audience = settings.FIREBASE_PROJECT_ID if settings.FIREBASE_PROJECT_ID else None
         decoded_token = google_id_token.verify_firebase_token(
             auth_data.id_token,
             _google_request_adapter,
-            audience=audience,
+            audience=settings.FIREBASE_PROJECT_ID,
         )
-    except Exception as e:
-        logger.warning(f"Google auth failed — invalid Firebase ID token: {e}")
+    except Exception:
+        logger.warning("Google auth failed: Firebase ID token verification failed")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired Google authentication token. Please try again.",
         )
     
-    # Extract verified claims — these are trustworthy now
+    if (
+        decoded_token.get("iss") != f"https://securetoken.google.com/{settings.FIREBASE_PROJECT_ID}"
+        or decoded_token.get("email_verified") is not True
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google sign-in requires a verified email from the configured Firebase project.",
+        )
+
     email = decoded_token.get("email")
     full_name = decoded_token.get("name", "Google User")
     

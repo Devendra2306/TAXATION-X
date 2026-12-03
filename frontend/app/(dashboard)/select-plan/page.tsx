@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -25,8 +24,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { initiatePayUCheckout } from '@/lib/payu';
 
 export default function PayAndContinueFilingPage() {
-  const router = useRouter();
-
   // User details
   const [userName, setUserName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
   const [userPan, setUserPan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') || '' : ''));
@@ -50,8 +47,12 @@ export default function PayAndContinueFilingPage() {
   const [paymentError, setPaymentError] = useState<string | null>(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get('payment') === 'failed') {
+      const outcome = urlParams.get('payment');
+      if (outcome === 'failed') {
         return 'The previous payment attempt was cancelled or failed on the gateway. Please try again.';
+      }
+      if (outcome === 'error') {
+        return 'We could not verify the payment. Check your PayU receipt before retrying.';
       }
     }
     return null;
@@ -73,15 +74,10 @@ export default function PayAndContinueFilingPage() {
         amount: finalAmount,
         productinfo: `ITR Filing - ${planType}`,
         firstname: userName.split(' ')[0] || 'Taxpayer',
-        email: 'taxpayer@ofstax.in',
       });
     } catch (err: unknown) {
-      console.warn('PayU payment initiation notice (falling back for testing):', err);
-      // Fallback for seamless offline/dev testing
-      setTimeout(() => {
-        setIsProcessing(false);
-        router.push('/export?payment=simulated');
-      }, 1000);
+      setPaymentError(err instanceof Error ? err.message : 'Could not start PayU checkout. Please try again.');
+      setIsProcessing(false);
     }
   };
 

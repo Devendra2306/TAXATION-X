@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
   Edit2,
@@ -35,8 +34,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { initiatePayUCheckout } from '@/lib/payu';
 
 export default function TaxSummaryReviewPage() {
-  const router = useRouter();
-
   // User & Tax Profile State
   const [userName, setUserName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
   const [isSimulated, setIsSimulated] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('is_simulated_filing') === 'true' : false));
@@ -92,42 +89,36 @@ export default function TaxSummaryReviewPage() {
   const [detailedModalOpen, setDetailedModalOpen] = useState(false);
   const [isPayingExpert, setIsPayingExpert] = useState(false);
   const [isPayingLiveCall, setIsPayingLiveCall] = useState(false);
+  const [expertPaymentError, setExpertPaymentError] = useState('');
+  const [liveCallPaymentError, setLiveCallPaymentError] = useState('');
 
   const handlePayExpert = async () => {
     setIsPayingExpert(true);
+    setExpertPaymentError('');
     try {
       await initiatePayUCheckout({
         amount: 4718,
         productinfo: 'Expert Tax Filing Assistance',
         firstname: userName.split(' ')[0] || 'Taxpayer',
-        email: 'taxpayer@ofstax.in',
       });
     } catch (err) {
-      console.warn('PayU initiation fallback for test:', err);
-      setTimeout(() => {
-        setIsPayingExpert(false);
-        setExpertModalOpen(false);
-        router.push('/export?payment=expert_simulated');
-      }, 1000);
+      setExpertPaymentError(err instanceof Error ? err.message : 'Could not start PayU checkout. Please try again.');
+      setIsPayingExpert(false);
     }
   };
 
   const handlePayLiveCall = async () => {
     setIsPayingLiveCall(true);
+    setLiveCallPaymentError('');
     try {
       await initiatePayUCheckout({
         amount: 236,
         productinfo: 'Live Filing Guidance Call (30 min)',
         firstname: userName.split(' ')[0] || 'Taxpayer',
-        email: 'taxpayer@ofstax.in',
       });
     } catch (err) {
-      console.warn('PayU initiation fallback for test:', err);
-      setTimeout(() => {
-        setIsPayingLiveCall(false);
-        setLiveCallModalOpen(false);
-        alert('Live Filing Session Booked! A specialist will initiate your call.');
-      }, 1000);
+      setLiveCallPaymentError(err instanceof Error ? err.message : 'Could not start PayU checkout. Please try again.');
+      setIsPayingLiveCall(false);
     }
   };
 
@@ -1107,6 +1098,7 @@ export default function TaxSummaryReviewPage() {
 
                 {/* Sticky Bottom Confirm Button */}
                 <div className="p-6 border-t border-slate-100 bg-white">
+                  {expertPaymentError && <p role="alert" className="mb-3 text-sm text-rose-700">{expertPaymentError}</p>}
                   <button
                     onClick={handlePayExpert}
                     disabled={isPayingExpert}
@@ -1234,6 +1226,7 @@ export default function TaxSummaryReviewPage() {
                 </div>
 
                 {/* Sticky Bottom Payment Bar */}
+                {liveCallPaymentError && <p role="alert" className="px-6 pb-3 text-sm text-rose-700">{liveCallPaymentError}</p>}
                 <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-4">
                   <div>
                     <div className="text-[11px] text-slate-400">Amount to Pay</div>
