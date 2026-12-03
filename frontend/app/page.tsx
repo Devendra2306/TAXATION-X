@@ -37,7 +37,7 @@ const services = [
   { icon: FileText, title: 'Income Tax Preparation', desc: 'Review Form 16 and compare tax regimes', href: '/upload', action: 'Start preparation' },
   { icon: DollarSign, title: 'Filing Plans & Pricing', desc: 'Find a plan based on your income sources', href: '/pricing', action: 'Compare plans' },
   { icon: Landmark, title: 'Direct E-Filing', desc: 'Government prefill, return submission, and e-verification' },
-  { icon: Landmark, title: 'GST Services', desc: 'Returns, reconciliation, e-invoicing, and e-way bills' },
+  { icon: Landmark, title: 'GST Auto-Filing', desc: 'Explore GSTR-1, GSTR-2B reconciliation, and GSTR-3B with sample data', href: '/gst-filing', action: 'Try the GST workspace' },
   { icon: Calculator, title: 'TDS & TCS', desc: 'Quarterly returns and certificate workflows' },
   { icon: Building2, title: 'Business Tax Returns', desc: 'Returns for professionals, firms, and companies' },
   { icon: UploadCloud, title: 'Form 16 Import', desc: 'Extract salary and TDS from one or more employers', href: '/upload', action: 'Open document import' },
@@ -62,6 +62,7 @@ export default function LandingPage() {
           <nav className="hidden lg:flex items-center gap-5 text-[14px] font-medium text-slate-600 xl:gap-8">
             <Link href="/" className="text-indigo-600 font-semibold">Home</Link>
             <Link href="#services" className="hover:text-indigo-600 transition-colors">Services</Link>
+            <Link href="/gst-filing" className="hover:text-indigo-600 transition-colors">GST Filing</Link>
             <Link href="/pricing" className="hover:text-indigo-600 transition-colors">Pricing</Link>
             <Link href="/tax-calculator" className="hover:text-indigo-600 transition-colors">Calculators</Link>
             <Link href="/trust" className="hover:text-indigo-600 transition-colors">Security</Link>
