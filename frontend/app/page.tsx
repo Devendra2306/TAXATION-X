@@ -2,7 +2,6 @@
 
 import { motion } from 'framer-motion';
 import {
-  Search,
   Bot,
   PhoneCall,
   FileText,
@@ -13,8 +12,6 @@ import {
   Users,
   SearchCheck,
   MessageSquare,
-  ShieldCheck,
-  Award,
   Clock,
   DollarSign,
   UploadCloud,
@@ -26,6 +23,30 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Logo } from '@/components/Logo';
 import Chatbot from '@/components/Chatbot';
+import { serviceInquiryHref } from '@/lib/marketing';
+
+const calculators = [
+  { title: 'Income tax calculator', detail: 'Compare the Old and New regimes', href: '/tax-calculator' },
+  { title: 'Advance tax calculator', detail: 'Estimate your advance tax instalments', href: '/advance-tax-calculator' },
+  { title: 'HRA calculator', detail: 'Estimate your HRA exemption', href: '/hra-calculator' },
+  { title: 'NPS calculator', detail: 'Model retirement contributions', href: '/nps-calculator' },
+  { title: 'SIP calculator', detail: 'Explore regular investment scenarios', href: '/sip-calculator' },
+];
+
+const services = [
+  { icon: FileText, title: 'Income Tax Preparation', desc: 'Review Form 16 and compare tax regimes', href: '/upload', action: 'Start preparation' },
+  { icon: DollarSign, title: 'Filing Plans & Pricing', desc: 'Find a plan based on your income sources', href: '/pricing', action: 'Compare plans' },
+  { icon: Landmark, title: 'Direct E-Filing', desc: 'Government prefill, return submission, and e-verification' },
+  { icon: Landmark, title: 'GST Services', desc: 'Returns, reconciliation, e-invoicing, and e-way bills' },
+  { icon: Calculator, title: 'TDS & TCS', desc: 'Quarterly returns and certificate workflows' },
+  { icon: Building2, title: 'Business Tax Returns', desc: 'Returns for professionals, firms, and companies' },
+  { icon: UploadCloud, title: 'Form 16 Import', desc: 'Extract salary and TDS from one or more employers', href: '/upload', action: 'Open document import' },
+  { icon: Briefcase, title: 'Crypto & International Tax', desc: 'Crypto trades and foreign-income reporting' },
+  { icon: Clock, title: 'Advance Tax Planning', desc: 'Estimate instalments and interest', href: '/advance-tax-calculator', action: 'Open calculator' },
+  { icon: Users, title: 'CA Practice Portal', desc: 'Client, document, and billing management' },
+  { icon: MessageSquare, title: 'WhatsApp Updates', desc: 'Filing receipts and tax reminders' },
+  { icon: PhoneCall, title: 'Contact NexTax', desc: 'Ask about company setup, accounting, audit, or consultation', href: serviceInquiryHref('services'), action: 'Email NexTax' },
+];
 
 export default function LandingPage() {
   const [chatbotOpen, setChatbotOpen] = useState(false);
@@ -36,13 +57,12 @@ export default function LandingPage() {
       {/* HEADER */}
       <header className="fixed top-0 w-full z-40 bg-white/80 backdrop-blur-md border-b border-slate-200/60 shadow-sm transition-all">
         <div className="max-w-7xl mx-auto px-6 h-[72px] flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 hover:opacity-90 transition-opacity">
-            <Logo />
-          </Link>
+          <Logo className="transition-opacity hover:opacity-90" />
           
-          <nav className="hidden lg:flex items-center gap-8 text-[14px] font-medium text-slate-600">
+          <nav className="hidden lg:flex items-center gap-5 text-[14px] font-medium text-slate-600 xl:gap-8">
             <Link href="/" className="text-indigo-600 font-semibold">Home</Link>
             <Link href="#services" className="hover:text-indigo-600 transition-colors">Services</Link>
+            <Link href="/pricing" className="hover:text-indigo-600 transition-colors">Pricing</Link>
             <Link href="/tax-calculator" className="hover:text-indigo-600 transition-colors">Calculators</Link>
             <Link href="/trust" className="hover:text-indigo-600 transition-colors">Security</Link>
             <button
@@ -56,10 +76,11 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-4">
+            <Link href="/pricing" className="text-sm font-semibold text-indigo-700 lg:hidden">Pricing</Link>
             <Link href="/login" className="hidden sm:flex text-sm font-semibold text-slate-600 hover:text-slate-900 transition-colors py-2 px-2">
               Log in
             </Link>
-            <Link href="/login" className="hidden md:flex items-center gap-2 text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-all py-2.5 px-5 rounded-lg shadow-md shadow-slate-900/10">
+            <Link href="/upload" className="hidden md:flex items-center gap-2 text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-all py-2.5 px-5 rounded-lg shadow-md shadow-slate-900/10">
               Get Started <ArrowRight size={16} />
             </Link>
           </div>
@@ -106,9 +127,14 @@ export default function LandingPage() {
                 Upload your Form 16, review your income and deductions, and compare tax regimes in one place.
               </motion.p>
 
-              <Link href="/login" className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-indigo-500">
-                Start tax preparation <ArrowRight size={16} aria-hidden="true" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href="/upload" className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-indigo-500">
+                  Start tax preparation <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+                <Link href="/pricing" className="inline-flex items-center rounded-xl border border-white/25 px-5 py-3 font-semibold text-white transition-colors hover:bg-white/10">
+                  Compare filing plans
+                </Link>
+              </div>
             </div>
             
             {/* Right Content - Modern Glassmorphism AI Card */}
@@ -145,10 +171,10 @@ export default function LandingPage() {
                     <div className="flex-1 h-px bg-white/10"></div>
                   </div>
                   
-                  <Link href="/contact" className="w-full flex items-center justify-center gap-2 bg-transparent border border-white/20 text-white font-semibold py-3.5 rounded-xl hover:bg-white/5 transition-all active:scale-[0.98]">
+                  <a href={serviceInquiryHref('tax preparation')} className="w-full flex items-center justify-center gap-2 bg-transparent border border-white/20 text-white font-semibold py-3.5 rounded-xl hover:bg-white/5 transition-all active:scale-[0.98]">
                     <PhoneCall size={18} className="text-indigo-400" />
                     Contact NexTax
-                  </Link>
+                  </a>
                 </div>
               </motion.div>
             </div>
@@ -159,75 +185,48 @@ export default function LandingPage() {
         <section className="max-w-7xl mx-auto px-6 -mt-40 relative z-30 mb-16">
           <div className="flex flex-col lg:flex-row gap-6">
             
-            {/* LATEST TAX UPDATES - Clean List */}
-            <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 border border-slate-200/60 p-7 lg:w-[380px] shrink-0 flex flex-col h-[560px]">
-              <div className="flex items-center justify-between mb-8">
-                <h3 className="font-bold text-slate-900 text-xl tracking-tight">Tax Updates</h3>
-                <Link href="/tax-calculator" className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 transition-colors">View All</Link>
-              </div>
-              
-              <div className="flex-1 overflow-y-auto pr-2 space-y-6 custom-scrollbar">
-                {[
-                  { tag: 'Income Tax', title: 'CBDT Notifies Revised Slabs & ₹12.75L Zero-Tax Threshold for AY 2026-27', date: 'Feb 15, 2025', color: 'text-blue-600 bg-blue-50 ring-blue-500/20' },
-                  { tag: 'GST', title: 'GST Council Recommends Streamlined Automated Return Filing Rules', date: 'Feb 10, 2025', color: 'text-purple-600 bg-purple-50 ring-purple-500/20' },
-                  { tag: 'Finance', title: 'Standard Deduction Raised to ₹75,000 for FY 2025-26 under New Regime', date: 'Feb 05, 2025', color: 'text-emerald-600 bg-emerald-50 ring-emerald-500/20' },
-                  { tag: 'Income Tax', title: 'New ITR-1 to ITR-4 Utilities Released for AY 2026-27', date: 'Jan 28, 2025', color: 'text-blue-600 bg-blue-50 ring-blue-500/20' },
-                ].map((update, i) => (
-                  <Link href="/tax-calculator" key={i} className="flex gap-4 group cursor-pointer border-b border-slate-100 pb-6 last:border-0 last:pb-0">
-                    <div className="w-12 h-12 rounded-xl bg-slate-50 flex-shrink-0 flex items-center justify-center border border-slate-100 group-hover:border-indigo-200 group-hover:bg-indigo-50 transition-colors">
-                       <FileText className="text-slate-400 group-hover:text-indigo-600 w-5 h-5 transition-colors" />
-                    </div>
-                    <div>
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md ring-1 ring-inset ${update.color}`}>{update.tag}</span>
-                      <h4 className="text-[15px] font-semibold text-slate-800 mt-2.5 mb-1.5 group-hover:text-indigo-600 leading-snug transition-colors">{update.title}</h4>
-                      <div className="text-xs text-slate-500 font-medium">{update.date}</div>
-                    </div>
-                  </Link>
+            <div className="flex shrink-0 flex-col rounded-3xl border border-slate-200/60 bg-white p-6 shadow-xl shadow-slate-200/40 lg:w-[300px]">
+              <h2 className="mb-4 text-xl font-bold">Calculators</h2>
+              <ul className="divide-y divide-slate-100">
+                {calculators.map(({ title, detail, href }) => (
+                  <li key={href}>
+                    <Link href={href} className="group flex items-center justify-between gap-3 py-4">
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-900 group-hover:text-indigo-700">{title}</span>
+                        <span className="mt-1 block text-xs text-slate-600">{detail}</span>
+                      </span>
+                      <ArrowRight size={16} className="shrink-0 text-indigo-600" aria-hidden="true" />
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
 
             {/* EXPLORE OUR SERVICES - Bento Grid */}
             <div id="services" className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 border border-slate-200/60 p-7 flex-1 flex flex-col scroll-mt-24">
               <div className="flex items-center justify-between mb-8">
-                <h3 className="font-bold text-slate-900 text-xl tracking-tight">Explore Services</h3>
+                <h2 className="font-bold text-slate-900 text-xl tracking-tight">Explore Services</h2>
               </div>
               
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 flex-1">
-                {[
-                  { icon: FileText, title: 'Income Tax Preparation', desc: 'Form 16 review and regime comparison', href: '/login' },
-                  { icon: Calculator, title: 'Tax Calculators', desc: 'Estimate income tax and compare regimes', href: '/tax-calculator' },
-                  { icon: Landmark, title: 'Direct E-Filing', desc: 'Government prefill, return submission, and e-verification' },
-                  { icon: Landmark, title: 'GST Services', desc: 'Returns, reconciliation, e-invoicing, and e-way bills' },
-                  { icon: Calculator, title: 'TDS & TCS', desc: 'Quarterly returns and certificate workflows' },
-                  { icon: Building2, title: 'Business Tax Returns', desc: 'Returns for professionals, firms, and companies' },
-                  { icon: FileText, title: 'Document Imports', desc: 'Multiple Form 16s and broker statements' },
-                  { icon: Briefcase, title: 'Crypto & International Tax', desc: 'Crypto trades and foreign-income reporting' },
-                  { icon: Clock, title: 'Advance Tax Planning', desc: 'Installment and interest planning' },
-                  { icon: Users, title: 'CA Practice Portal', desc: 'Client, document, and billing management' },
-                  { icon: MessageSquare, title: 'WhatsApp Updates', desc: 'Filing receipts and tax reminders' },
-                  { icon: PhoneCall, title: 'Contact NexTax', desc: 'Ask about company setup, accounting, audit, or consultation', href: '/contact' },
-                ].map(({ icon: Icon, title, desc, href }) => {
-                  const cardClass = "flex flex-col rounded-2xl border border-slate-100 bg-slate-50/50 p-5";
-                  const content = (
-                    <>
-                      <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                        <Icon size={22} aria-hidden="true" />
-                      </div>
-                      <h4 className="mb-1.5 text-sm font-bold text-slate-900">{title}</h4>
-                      <p className="text-[13px] leading-relaxed text-slate-600">{desc}</p>
-                    </>
-                  );
+                {services.map(({ icon: Icon, title, desc, href, action }) => {
+                  const destination = href ?? serviceInquiryHref(title);
+                  const ServiceLink = destination.startsWith('mailto:') ? 'a' : Link;
 
-                  return href ? (
-                    <Link href={href} key={title} className={`${cardClass} transition-colors hover:border-indigo-200 hover:bg-white`}>
-                      {content}
-                    </Link>
-                  ) : (
-                    <article key={title} className={cardClass}>
-                      {content}
-                      <p className="mt-auto pt-3 text-xs font-semibold text-indigo-700">Launching soon</p>
-                    </article>
+                  return (
+                    <ServiceLink
+                      key={title}
+                      href={destination}
+                      className="group flex flex-col rounded-2xl border border-slate-200 bg-slate-50/50 p-4 transition-colors hover:border-indigo-300 hover:bg-white focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                      <Icon size={22} className="mb-3 text-indigo-600" aria-hidden="true" />
+                      <h3 className="text-sm font-bold">{title}</h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">{desc}</p>
+                      <span className="mt-auto flex items-center gap-1 pt-3 text-xs font-semibold text-indigo-700">
+                        {action ?? 'Ask about availability'}
+                        <ArrowRight size={13} className="shrink-0" aria-hidden="true" />
+                      </span>
+                    </ServiceLink>
                   );
                 })}
               </div>
@@ -239,11 +238,11 @@ export default function LandingPage() {
         <section className="max-w-7xl mx-auto px-6 mb-24">
           <div className="bg-white border border-slate-200/60 shadow-sm rounded-2xl py-8 px-8 grid grid-cols-2 md:grid-cols-5 gap-8 md:gap-4 divide-x divide-slate-100">
             {[
-              { icon: <ShieldCheck className="text-indigo-600 w-6 h-6" />, title: '100% Secure', desc: 'Bank-grade encryption' },
-              { icon: <Users className="text-indigo-600 w-6 h-6" />, title: 'Expert Team', desc: 'Qualified CA partners' },
-              { icon: <Sparkles className="text-indigo-600 w-6 h-6" />, title: 'AI Powered', desc: 'Smart tax optimization' },
-              { icon: <Clock className="text-indigo-600 w-6 h-6" />, title: 'On-Time', desc: 'Zero deadline misses' },
-              { icon: <DollarSign className="text-indigo-600 w-6 h-6" />, title: 'Transparent', desc: 'No hidden pricing' },
+              { icon: <UploadCloud className="text-indigo-600 w-6 h-6" />, title: 'Form 16 import', desc: 'Extract salary and TDS' },
+              { icon: <Users className="text-indigo-600 w-6 h-6" />, title: 'Editable review', desc: 'Check and correct your details' },
+              { icon: <Sparkles className="text-indigo-600 w-6 h-6" />, title: 'Tax questions', desc: 'Explore common tax terms' },
+              { icon: <Calculator className="text-indigo-600 w-6 h-6" />, title: 'Regime comparison', desc: 'Compare your estimates' },
+              { icon: <DollarSign className="text-indigo-600 w-6 h-6" />, title: 'Plan finder', desc: 'Match your income sources' },
             ].map((feature, i) => (
               <div key={i} className={`flex flex-col items-center text-center ${i !== 0 ? 'pl-4' : ''}`}>
                 <div className="w-12 h-12 rounded-full bg-indigo-50 flex items-center justify-center mb-3">

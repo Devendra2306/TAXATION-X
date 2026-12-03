@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ShieldCheck, Loader2, CheckCircle2, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Logo } from '@/components/Logo';
+import { postAuthDestination } from '@/lib/auth-navigation';
 import { auth } from '@/lib/firebase';
 import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 
@@ -21,21 +22,13 @@ export default function SignupPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    router.prefetch(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
     // Pre-warm backend API to wake up cold starts (e.g. Render/Serverless)
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
     fetch(`${API_URL}/health`, { method: 'GET' }).catch(() => {});
-  }, []);
+  }, [router]);
 
-  const getDestination = () => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const redirect = params.get('redirect');
-      if (redirect && redirect.startsWith('/')) {
-        return redirect;
-      }
-    }
-    return '/dashboard';
-  };
+  const getDestination = () => postAuthDestination(new URLSearchParams(window.location.search).get('redirect'));
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -85,7 +78,7 @@ export default function SignupPage() {
         }
         router.push(getDestination());
       } else {
-        router.push('/login?registered=true');
+        router.push(`/login?${new URLSearchParams({ registered: 'true', redirect: getDestination() })}`);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Registration failed');

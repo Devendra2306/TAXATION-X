@@ -31,6 +31,7 @@ class ITRStatusResponse(BaseModel):
     submitted_at: Optional[str] = None
     verification_deadline: Optional[str] = None
     failure_reason: Optional[str] = None
+    simulated: bool = False
 
 class EVerifyRequest(BaseModel):
     otp: str = Field(..., description="6-digit Aadhaar OTP")

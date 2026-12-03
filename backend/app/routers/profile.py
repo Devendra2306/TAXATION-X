@@ -5,10 +5,11 @@ from datetime import datetime, date
 import re
 
 from app.database import get_db
+from app.models.form16_import import Form16Import
 from app.models.user import User
 from app.models.tax_profile import TaxProfile
 from app.routers.auth import get_current_user
-from app.core.assessment_year import validate_assessment_year
+from app.core.assessment_year import current_assessment_year, validate_assessment_year
 
 router = APIRouter()
 
@@ -17,7 +18,8 @@ def get_profile(db: Session = Depends(get_db), current_user: User = Depends(get_
     profile = db.query(TaxProfile).filter(TaxProfile.user_id == current_user.id).first()
     if not profile:
         return {}
-    
+    form16_import = db.get(Form16Import, current_user.id)
+
     return {
         "gross_salary": profile.gross_salary,
         "deductions_80c": profile.deductions_80c,
@@ -27,6 +29,8 @@ def get_profile(db: Session = Depends(get_db), current_user: User = Depends(get_
         "other_income": profile.other_income,
         "employer_name": profile.employer_name,
         "pan": profile.pan,
+        "form16_employers": form16_import.employers
+        if form16_import and form16_import.assessment_year == current_assessment_year() else [],
     }
 
 @router.post("")
@@ -44,7 +48,12 @@ def save_profile(data: Dict[str, Any], db: Session = Depends(get_db), current_us
     profile.capital_gains = data.get("capital_gains", profile.capital_gains)
     profile.other_income = data.get("other_income", profile.other_income)
     profile.employer_name = data.get("employer_name", profile.employer_name)
-    profile.pan = data.get("pan", profile.pan)
+    updated_pan = data.get("pan", profile.pan)
+    if updated_pan != profile.pan:
+        form16_import = db.get(Form16Import, current_user.id)
+        if form16_import:
+            db.delete(form16_import)
+    profile.pan = updated_pan
     
     db.commit()
     return {"message": "Profile saved successfully"}
@@ -64,6 +73,11 @@ def export_itr_json(
     
     if not profile:
         raise HTTPException(status_code=404, detail="Tax profile not found. Please review data first.")
+    form16_import = db.get(Form16Import, current_user.id)
+    if form16_import and form16_import.assessment_year != assessment_year:
+        raise HTTPException(status_code=422, detail=f"Your imported Form 16s are for AY {form16_import.assessment_year}. Use the matching assessment year for export.")
+    if profile.capital_gains:
+        raise HTTPException(status_code=422, detail="This draft export does not cover capital gains or losses.")
         
     if not profile.pan:
         raise HTTPException(status_code=400, detail="PAN is required in tax profile to generate ITR JSON.")
@@ -79,16 +93,7 @@ def export_itr_json(
         .first()
     )
     if not computation:
-        # Fallback to latest computation if specific AY record isn't explicitly tagged
-        computation = (
-            db.query(TaxComputation)
-            .filter(TaxComputation.user_id == current_user.id)
-            .order_by(TaxComputation.id.desc())
-            .first()
-        )
-    
-    if not computation:
-        raise HTTPException(status_code=400, detail="Please visit the Compare Regimes page to compute your tax before downloading.")
+        raise HTTPException(status_code=400, detail=f"Please visit the Compare Regimes page to compute your tax for AY {assessment_year} before downloading.")
         
     regime = computation.recommended_regime
     is_new = regime == "new"

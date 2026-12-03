@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   ShieldCheck,
@@ -22,22 +22,23 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { initiatePayUCheckout } from '@/lib/payu';
+import { baseFilingAmount, calculateFilingTotal, filingCouponDiscount, hasCapitalGainsOrLosses, investmentQuoteHref } from '@/lib/filing-price';
 
 export default function PayAndContinueFilingPage() {
   // User details
   const [userName, setUserName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
   const [userPan, setUserPan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') || '' : ''));
-  const [planType, setPlanType] = useState(() => {
+  const [needsInvestmentQuote] = useState(() => {
     if (typeof window !== 'undefined') {
       const parsedTax = localStorage.getItem('parsedTaxData');
       if (parsedTax) {
         try {
           const parsed = JSON.parse(parsedTax);
-          if (parsed.capital_gains > 0) return 'Capital Gains (ITR-2)';
+          return hasCapitalGainsOrLosses(parsed?.capital_gains);
         } catch {}
       }
     }
-    return 'Salaried Individual (ITR-1)';
+    return false;
   });
 
   // Add-on states
@@ -59,12 +60,8 @@ export default function PayAndContinueFilingPage() {
   });
 
   // Pricing calculations
-  const basePlanAmount = 1057;
-  const couponDiscount = 636;
   const taxPlanningAddon = includeTaxPlanning ? 499 : 0;
-  const subtotal = basePlanAmount - couponDiscount + taxPlanningAddon;
-  const gst = Math.round(subtotal * 0.18);
-  const finalAmount = subtotal + gst;
+  const { gst, total: finalAmount } = calculateFilingTotal(taxPlanningAddon);
 
   const handlePayAndContinue = async () => {
     setIsProcessing(true);
@@ -72,7 +69,7 @@ export default function PayAndContinueFilingPage() {
     try {
       await initiatePayUCheckout({
         amount: finalAmount,
-        productinfo: `ITR Filing - ${planType}`,
+        productinfo: 'ITR Filing - Salaried Individual (ITR-1)',
         firstname: userName.split(' ')[0] || 'Taxpayer',
       });
     } catch (err: unknown) {
@@ -80,6 +77,19 @@ export default function PayAndContinueFilingPage() {
       setIsProcessing(false);
     }
   };
+
+  if (needsInvestmentQuote) {
+    return (
+      <section className="mx-auto max-w-xl space-y-4 rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+        <h1 className="text-2xl font-bold text-slate-900">Investment filing needs a quote</h1>
+        <p className="text-sm text-slate-600">Your draft includes capital gains or losses. Pricing depends on the investment statements and transactions that need review.</p>
+        <div className="flex flex-wrap gap-4">
+          <Link href={investmentQuoteHref} className="font-semibold text-indigo-700 hover:underline">View the Investments plan</Link>
+          <Link href="/review" className="font-semibold text-slate-700 hover:underline">Back to return review</Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-20 pt-2">
@@ -208,7 +218,7 @@ export default function PayAndContinueFilingPage() {
           {/* Savings Announcement Banner */}
           <div className="p-3 bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-100 rounded-xl text-xs font-bold text-purple-900 flex items-center gap-2">
             <span>🎉</span>
-            <span>Awesome! You have saved ₹ 636! 🎊</span>
+            <span>Checkout discount of ₹{filingCouponDiscount}</span>
           </div>
 
           <div className="space-y-3.5 text-xs text-slate-600">
@@ -220,7 +230,7 @@ export default function PayAndContinueFilingPage() {
                   See Breakdown ⌄
                 </span>
               </div>
-              <span className="font-mono font-bold text-slate-900 text-sm">₹ 1,057</span>
+              <span className="font-mono font-bold text-slate-900 text-sm">₹ {baseFilingAmount.toLocaleString('en-IN')}</span>
             </div>
 
             {/* Coupon Code Strip */}
@@ -234,7 +244,7 @@ export default function PayAndContinueFilingPage() {
                   <span className="text-[10px] text-emerald-700 font-semibold">Applied</span>
                 </div>
               </div>
-              <span className="font-mono font-bold text-emerald-600 text-sm">- ₹ 636</span>
+              <span className="font-mono font-bold text-emerald-600 text-sm">- ₹ {filingCouponDiscount}</span>
             </div>
 
             {/* Optional Add-on Checkbox */}
@@ -270,7 +280,6 @@ export default function PayAndContinueFilingPage() {
             <div className="flex justify-between items-center pt-4 border-t border-slate-100 text-base font-extrabold text-slate-900">
               <span>Amount to Pay</span>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-normal text-slate-400 line-through">₹ 1,057</span>
                 <span className="text-xl text-indigo-600 font-mono font-extrabold">
                   ₹ {finalAmount}
                 </span>

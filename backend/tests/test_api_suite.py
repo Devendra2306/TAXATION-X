@@ -11,6 +11,7 @@ from app.config import Settings, settings
 from app.database import Base, get_db
 from app.main import app
 from app.models.user import User
+from app.models.document import Document
 from app.models.tax_profile import TaxProfile
 from app.models.tax_computation import TaxComputation
 from app.models.payment import Payment
@@ -324,6 +325,10 @@ def test_profile_export_json_validations_and_export(client, auth_headers, auth_u
     assert itr_json["ITR"]["ITR1"]["Form_ITR1"]["AssessmentYear"] == "2026"
     assert itr_json["ITR"]["ITR1"]["PersonalInfo"]["PAN"] == "ABCDE1234F"
 
+    different_year = client.get("/api/profile/export-json?assessment_year=2025-26", headers=auth_headers)
+    assert different_year.status_code == 400
+    assert "2025-26" in different_year.json()["detail"]
+
 
 # ==============================================================================
 # 4. AI Chat Assistant API Tests (/api/chat)
@@ -618,6 +623,83 @@ def test_upload_form16_corrupted_pdf(client, auth_headers):
         )
         assert res.status_code == 422
         assert "failed to parse pdf data" in res.json()["detail"].lower()
+
+
+def _form16_text(tan, employer, salary, tds, pan="ABCPD1234E", year="2026-27"):
+    return f"""Form No. 16
+Part A
+Employer Name
+{employer}
+TAN: {tan}
+Employee PAN: {pan}
+Assessment Year: {year}
+Total (Rs.) {salary} {tds} {tds}
+Part B
+Reported total amount of salary received from other employer(s) 999999
+3. Total amount of salary received from current employer [1(d)-2(i)] {salary}
+Net Tax Payable 999999
+"""
+
+
+def _form16_pdf(name, data):
+    return ("files", (name, b"%PDF-1.4\n" + data, "application/pdf"))
+
+
+def test_form16_batch_combines_employers_and_keeps_manual_adjustments(client, auth_headers, auth_user, db_session):
+    db_session.add(TaxProfile(user_id=auth_user.id, other_income=1000, deductions_80c=15000))
+    db_session.commit()
+    files = [_form16_pdf("first.pdf", b"one"), _form16_pdf("second.PDF", b"two")]
+    extracted = [
+        (_form16_text("AAAA12345A", "First Employer", "350000.25", "8000.10"), None),
+        (_form16_text("BBBB12345B", "Second Employer", "450000.50", "12000.20"), None),
+    ]
+
+    with patch("app.routers.upload.current_assessment_year", return_value="2026-27"), patch(
+        "app.parsing.form16_employer.extract_raw_text_from_pdf", side_effect=extracted + list(reversed(extracted)),
+    ):
+        response = client.post("/api/upload/form16/batch", files=files, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        draft = response.json()
+        assert draft["parsed_data"]["gross_salary"] == 800000.75
+        assert draft["parsed_data"]["tds_deducted"] == 20000.30
+        assert draft["parsed_data"]["other_income"] == 1000
+        assert draft["parsed_data"]["deductions_80c"] == 15000
+        assert [employer["employer_name"] for employer in draft["employers"]] == ["First Employer", "Second Employer"]
+
+        edit = client.post("/api/profile", json={"gross_salary": 810000}, headers=auth_headers)
+        assert edit.status_code == 200
+        retried = client.post("/api/upload/form16/batch", files=list(reversed(files)), headers=auth_headers)
+        assert retried.status_code == 200
+        assert retried.json()["parsed_data"]["gross_salary"] == 810000
+        assert db_session.query(Document).filter_by(user_id=auth_user.id).count() == 2
+
+    with patch("app.routers.profile.current_assessment_year", return_value="2026-27"):
+        saved = client.get("/api/profile", headers=auth_headers).json()
+    assert saved["form16_employers"] == draft["employers"]
+    wrong_year = client.post("/api/tax/compute", json={"assessment_year": "2025-26"}, headers=auth_headers)
+    assert wrong_year.status_code == 422
+
+
+@pytest.mark.parametrize(("second_text", "second_bytes", "error"), [
+    (_form16_text("BBBB12345B", "Second Employer", "400000", "10000", year="2025-26"), b"two", "AY 2026-27"),
+    (_form16_text("BBBB12345B", "Second Employer", "400000", "10000", pan="BBBPB1234E"), b"two", "same employee PAN"),
+    (_form16_text("AAAA12345A", "First Employer", "400000", "10000"), b"two", "same employer TAN"),
+    ("", b"one", "duplicates another PDF"),
+    (_form16_text("BBBB12345B", "Second Employer", "400000", "10000").replace("current employer", "all employers"), b"two", "current employer in Part B"),
+])
+def test_invalid_form16_batch_keeps_existing_profile(client, auth_headers, auth_user, db_session, second_text, second_bytes, error):
+    db_session.add(TaxProfile(user_id=auth_user.id, gross_salary=100000))
+    db_session.commit()
+    files = [_form16_pdf("first.pdf", b"one"), _form16_pdf("second.pdf", second_bytes)]
+    first_text = _form16_text("AAAA12345A", "First Employer", "350000", "8000")
+    with patch("app.routers.upload.current_assessment_year", return_value="2026-27"), patch(
+        "app.parsing.form16_employer.extract_raw_text_from_pdf", side_effect=[(first_text, None), (second_text, None)],
+    ):
+        response = client.post("/api/upload/form16/batch", files=files, headers=auth_headers)
+    assert response.status_code == 422, response.text
+    assert error in response.json()["detail"]
+    assert client.get("/api/profile", headers=auth_headers).json()["gross_salary"] == 100000
+    assert db_session.query(Document).filter_by(user_id=auth_user.id).count() == 0
 
 
 # ==============================================================================

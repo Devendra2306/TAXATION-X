@@ -276,6 +276,25 @@ def test_api_tax_compute_success_ay2026_27(client, db_session):
     assert comp.recommended_regime == "new"
 
 
+def test_api_tax_compute_refuses_to_ignore_capital_losses(client, db_session):
+    user = User(email="tax_losses@example.com", hashed_password="pw", full_name="Tax Losses")
+    db_session.add(user)
+    db_session.flush()
+    db_session.add(TaxProfile(user_id=user.id, gross_salary=900000.0, capital_gains=-1200.0))
+    db_session.commit()
+    token = create_access_token({"sub": user.email})
+
+    response = client.post(
+        "/api/tax/compute",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"assessment_year": "2026-27"},
+    )
+
+    assert response.status_code == 422
+    assert "capital gains or losses" in response.json()["detail"]
+    assert db_session.query(TaxComputation).filter_by(user_id=user.id).count() == 0
+
+
 def test_unsupported_assessment_year_raises():
     """get_tax_rules raises UnsupportedAssessmentYear for unknown year."""
     with pytest.raises(UnsupportedAssessmentYear) as exc_info:

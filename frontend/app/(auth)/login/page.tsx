@@ -1,18 +1,27 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2, Phone, Eye, EyeOff, ShieldCheck, Award, Lock, ChevronUp, ChevronDown, Sparkles, TrendingUp, FileCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Logo } from '@/components/Logo';
+import { postAuthDestination } from '@/lib/auth-navigation';
 import { auth } from '@/lib/firebase';
 import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
+
+const signupLinkClass = 'font-semibold text-primary hover:text-primary/80 transition-colors';
+
+function SignupLink() {
+  const redirect = postAuthDestination(useSearchParams().get('redirect'));
+  const href = redirect === '/dashboard' ? '/signup' : `/signup?${new URLSearchParams({ redirect })}`;
+  return <Link href={href} className={signupLinkClass}>Sign up free</Link>;
+}
 
 export default function LoginPage() {
   const [showOtherOptions, setShowOtherOptions] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [signInMethod, setSignInMethod] = useState<'email' | 'google' | null>(null);
   const router = useRouter();
 
 
@@ -21,14 +30,15 @@ export default function LoginPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    router.prefetch(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
     // Pre-warm backend API to wake up cold starts (e.g. Render/Serverless)
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
     fetch(`${API_URL}/health`, { method: 'GET' }).catch(() => {});
-  }, []);
+  }, [router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    setSignInMethod('email');
     setError('');
     try {
       const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -49,13 +59,11 @@ export default function LoginPage() {
       if (data.user?.email) {
         localStorage.setItem('user_email', data.user.email);
       }
-      const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-      const redirect = params?.get('redirect');
-      router.push(redirect && redirect.startsWith('/') ? redirect : '/dashboard');
+      router.push(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
-      setLoading(false);
+      setSignInMethod(null);
     }
   };
 
@@ -170,8 +178,10 @@ export default function LoginPage() {
           <div className="space-y-4">
             <button 
               type="button"
+              disabled={signInMethod !== null}
               onClick={async () => {
-                setLoading(true);
+                setSignInMethod('google');
+                setError('');
                 try {
                   const provider = new GoogleAuthProvider();
                   provider.setCustomParameters({ prompt: 'select_account' });
@@ -199,9 +209,7 @@ export default function LoginPage() {
                     if (data.user?.email) {
                       localStorage.setItem('user_email', data.user.email);
                     }
-                    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-                    const redirect = params?.get('redirect');
-                    router.push(redirect && redirect.startsWith('/') ? redirect : '/dashboard');
+                    router.push(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
                   } else {
                     throw new Error('Failed to login with Google on backend');
                   }
@@ -209,7 +217,7 @@ export default function LoginPage() {
                   console.error(err);
                   setError('Google login failed. Try again.');
                 } finally {
-                  setLoading(false);
+                  setSignInMethod(null);
                 }
               }}
               className="w-full flex justify-center items-center gap-3 bg-white border border-border rounded-xl text-foreground font-medium py-3 text-sm hover:bg-muted hover:border-primary/20 transition-all shadow-sm">
@@ -219,7 +227,7 @@ export default function LoginPage() {
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
                 <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
               </svg>
-              Sign in with Google
+              {signInMethod === 'google' ? 'Signing in with Google…' : 'Sign in with Google'}
             </button>
 
             <div className="flex items-center justify-center pt-1">
@@ -295,8 +303,8 @@ export default function LoginPage() {
                 </button>
               </div>
 
-              <button type="submit" disabled={loading} className="btn-primary w-full py-3.5 mt-2 relative overflow-hidden">
-                {loading ? 'Logging in...' : 'Login'}
+              <button type="submit" disabled={signInMethod !== null} className="btn-primary w-full py-3.5 mt-2 relative overflow-hidden">
+                {signInMethod === 'email' ? 'Logging in...' : 'Login'}
               </button>
 
               <div className="text-center pt-1">
@@ -308,9 +316,9 @@ export default function LoginPage() {
 
             <p className="text-center text-sm text-muted-foreground pt-4">
               Don&apos;t have an account?{' '}
-              <Link href="/signup" className="font-semibold text-primary hover:text-primary/80 transition-colors">
-                Sign up free
-              </Link>
+              <Suspense fallback={<Link href="/signup" className={signupLinkClass}>Sign up free</Link>}>
+                <SignupLink />
+              </Suspense>
             </p>
           </div>
         </motion.div>
