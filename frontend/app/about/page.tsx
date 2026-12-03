@@ -55,7 +55,7 @@ export default function AboutPage() {
               </div>
               <h2 className="text-2xl font-bold mb-4">Compliant & Secure</h2>
               <p className="text-slate-600 leading-relaxed">
-                NexTax is designed in full alignment with Income Tax Department of India filing standards. All data in transit and at rest is protected using robust 256-bit encryption, ensuring your data never falls into the wrong hands.
+                Read about how NexTax handles tax information on our <Link href="/trust" className="font-semibold text-blue-700 hover:underline">Security and Privacy page</Link>.
               </p>
             </div>
             <div className="p-12">
@@ -64,7 +64,7 @@ export default function AboutPage() {
               </div>
               <h2 className="text-2xl font-bold mb-4">The NexTax Advantage</h2>
               <p className="text-slate-600 leading-relaxed">
-                Unlike traditional, manual filing processes, our smart platform auto-reads Form 16, connects with your AIS/26AS, and instantly compares regimes. What used to take hours now takes minutes, with zero math required on your end.
+                NexTax helps you review Form 16 details and compare tax regimes. Government prefill and direct e-filing are launching soon.
               </p>
             </div>
           </div>
@@ -73,7 +73,7 @@ export default function AboutPage() {
 
       {/* CTA */}
       <section className="max-w-4xl mx-auto px-6 mt-24 text-center">
-        <h2 className="text-3xl font-bold mb-6">Ready to experience seamless filing?</h2>
+        <h2 className="text-3xl font-bold mb-6">Ready to prepare your return?</h2>
         <Link href="/login" className="inline-block bg-[#1678fb] text-white font-bold py-3 px-8 rounded-lg shadow-lg hover:bg-blue-600 transition-colors">
           Join NexTax Today
         </Link>

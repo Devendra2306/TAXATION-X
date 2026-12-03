@@ -5,7 +5,6 @@ import {
   Search,
   Bot,
   PhoneCall,
-  ChevronRight,
   FileText,
   Landmark,
   Building2,
@@ -94,9 +93,8 @@ export default function LandingPage() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.1 }}
               >
-                Your CA.<br/>
-                Your Tax Advisor.<br/>
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">Your AI Assistant.</span>
+                Prepare your<br/>
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">income tax return.</span>
               </motion.h1>
               
               <motion.p 
@@ -105,30 +103,12 @@ export default function LandingPage() {
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.2 }}
               >
-                Smart, automated solutions for a completely tax-compliant and stress-free financial life. Built for modern businesses and individuals.
+                Upload your Form 16, review your income and deductions, and compare tax regimes in one place.
               </motion.p>
-              
-              <motion.div 
-                className="flex flex-wrap items-center gap-8 border-t border-white/10 pt-8 mt-12"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
-              >
-                <div>
-                  <div className="text-white font-bold text-2xl tracking-tight">AI-Powered</div>
-                  <div className="text-slate-400 text-sm font-medium mt-0.5">Tax Engine</div>
-                </div>
-                <div className="w-px h-10 bg-white/10"></div>
-                <div>
-                  <div className="text-white font-bold text-2xl tracking-tight">100%</div>
-                  <div className="text-slate-400 text-sm font-medium mt-0.5">CA Experts</div>
-                </div>
-                <div className="w-px h-10 bg-white/10"></div>
-                <div>
-                  <div className="text-white font-bold text-2xl tracking-tight">Minutes</div>
-                  <div className="text-slate-400 text-sm font-medium mt-0.5">To File Returns</div>
-                </div>
-              </motion.div>
+
+              <Link href="/login" className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition-colors hover:bg-indigo-500">
+                Start tax preparation <ArrowRight size={16} aria-hidden="true" />
+              </Link>
             </div>
             
             {/* Right Content - Modern Glassmorphism AI Card */}
@@ -146,7 +126,7 @@ export default function LandingPage() {
                 <div className="mt-8 mb-8">
                   <h3 className="text-white text-2xl font-bold mb-3 tracking-tight">Meet your AI Tax Expert</h3>
                   <p className="text-slate-400 text-sm leading-relaxed">
-                    Instantly resolve queries about Income Tax, GST, TDS, ITR, Compliance, Notices, and more. Available 24/7.
+                    Ask about income tax terms, Form 16, deductions, and tax regimes.
                   </p>
                 </div>
                 
@@ -167,7 +147,7 @@ export default function LandingPage() {
                   
                   <Link href="/contact" className="w-full flex items-center justify-center gap-2 bg-transparent border border-white/20 text-white font-semibold py-3.5 rounded-xl hover:bg-white/5 transition-all active:scale-[0.98]">
                     <PhoneCall size={18} className="text-indigo-400" />
-                    Talk to a Real CA
+                    Contact NexTax
                   </Link>
                 </div>
               </motion.div>
@@ -208,30 +188,48 @@ export default function LandingPage() {
             </div>
 
             {/* EXPLORE OUR SERVICES - Bento Grid */}
-            <div id="services" className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 border border-slate-200/60 p-7 flex-1 lg:h-[560px] flex flex-col scroll-mt-24">
+            <div id="services" className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 border border-slate-200/60 p-7 flex-1 flex flex-col scroll-mt-24">
               <div className="flex items-center justify-between mb-8">
                 <h3 className="font-bold text-slate-900 text-xl tracking-tight">Explore Services</h3>
               </div>
               
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 flex-1">
                 {[
-                  { icon: <FileText size={22}/>, title: 'Income Tax', desc: 'ITR Filing & Planning', href: '/select-plan', color: 'text-blue-600', bg: 'bg-blue-50' },
-                  { icon: <Landmark size={22}/>, title: 'GST Services', desc: 'Registration & Returns', href: '/contact', color: 'text-purple-600', bg: 'bg-purple-50' },
-                  { icon: <Calculator size={22}/>, title: 'TDS Services', desc: 'TDS Filing & Compliance', href: '/contact', color: 'text-emerald-600', bg: 'bg-emerald-50' },
-                  { icon: <Building2 size={22}/>, title: 'Company Setup', desc: 'Private, LLP, OPC', href: '/contact', color: 'text-amber-600', bg: 'bg-amber-50' },
-                  { icon: <Briefcase size={22}/>, title: 'Accounting', desc: 'Monthly Bookkeeping', href: '/contact', color: 'text-rose-600', bg: 'bg-rose-50' },
-                  { icon: <SearchCheck size={22}/>, title: 'Audit', desc: 'Statutory & Tax Audit', href: '/contact', color: 'text-cyan-600', bg: 'bg-cyan-50' },
-                  { icon: <ShieldCheck size={22}/>, title: 'Notice Handling', desc: 'Scrutiny & Appeals', href: '/contact', color: 'text-indigo-600', bg: 'bg-indigo-50' },
-                  { icon: <Users size={22}/>, title: 'Consultation', desc: 'Startups & MSME', href: '/contact', color: 'text-slate-700', bg: 'bg-slate-100' },
-                ].map((service, i) => (
-                  <Link href={service.href} key={i} className="group p-5 rounded-2xl border border-slate-100 hover:border-indigo-100 hover:shadow-lg hover:shadow-indigo-900/5 transition-all flex flex-col bg-slate-50/50 hover:bg-white">
-                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-5 ${service.bg} ${service.color} transition-transform group-hover:scale-110`}>
-                      {service.icon}
-                    </div>
-                    <h4 className="font-bold text-slate-900 text-sm mb-1.5">{service.title}</h4>
-                    <p className="text-[13px] text-slate-500 font-medium leading-relaxed">{service.desc}</p>
-                  </Link>
-                ))}
+                  { icon: FileText, title: 'Income Tax Preparation', desc: 'Form 16 review and regime comparison', href: '/login' },
+                  { icon: Calculator, title: 'Tax Calculators', desc: 'Estimate income tax and compare regimes', href: '/tax-calculator' },
+                  { icon: Landmark, title: 'Direct E-Filing', desc: 'Government prefill, return submission, and e-verification' },
+                  { icon: Landmark, title: 'GST Services', desc: 'Returns, reconciliation, e-invoicing, and e-way bills' },
+                  { icon: Calculator, title: 'TDS & TCS', desc: 'Quarterly returns and certificate workflows' },
+                  { icon: Building2, title: 'Business Tax Returns', desc: 'Returns for professionals, firms, and companies' },
+                  { icon: FileText, title: 'Document Imports', desc: 'Multiple Form 16s and broker statements' },
+                  { icon: Briefcase, title: 'Crypto & International Tax', desc: 'Crypto trades and foreign-income reporting' },
+                  { icon: Clock, title: 'Advance Tax Planning', desc: 'Installment and interest planning' },
+                  { icon: Users, title: 'CA Practice Portal', desc: 'Client, document, and billing management' },
+                  { icon: MessageSquare, title: 'WhatsApp Updates', desc: 'Filing receipts and tax reminders' },
+                  { icon: PhoneCall, title: 'Contact NexTax', desc: 'Ask about company setup, accounting, audit, or consultation', href: '/contact' },
+                ].map(({ icon: Icon, title, desc, href }) => {
+                  const cardClass = "flex flex-col rounded-2xl border border-slate-100 bg-slate-50/50 p-5";
+                  const content = (
+                    <>
+                      <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <Icon size={22} aria-hidden="true" />
+                      </div>
+                      <h4 className="mb-1.5 text-sm font-bold text-slate-900">{title}</h4>
+                      <p className="text-[13px] leading-relaxed text-slate-600">{desc}</p>
+                    </>
+                  );
+
+                  return href ? (
+                    <Link href={href} key={title} className={`${cardClass} transition-colors hover:border-indigo-200 hover:bg-white`}>
+                      {content}
+                    </Link>
+                  ) : (
+                    <article key={title} className={cardClass}>
+                      {content}
+                      <p className="mt-auto pt-3 text-xs font-semibold text-indigo-700">Launching soon</p>
+                    </article>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -262,7 +260,7 @@ export default function LandingPage() {
         <section className="max-w-7xl mx-auto px-6 mb-32">
           <div className="text-center mb-16">
             <h2 className="text-3xl font-extrabold text-slate-900 mb-4 tracking-tight">How it works</h2>
-            <p className="text-lg text-slate-500 font-medium max-w-2xl mx-auto">Get your taxes filed in four simple steps without ever leaving your home.</p>
+            <p className="text-lg text-slate-500 font-medium max-w-2xl mx-auto">Review your income and tax estimate before filing.</p>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 relative">
@@ -270,10 +268,10 @@ export default function LandingPage() {
              <div className="hidden md:block absolute top-8 left-[10%] w-[80%] h-px bg-slate-200 -z-10"></div>
              
              {[
-               { num: '01', icon: <MessageSquare size={24}/>, title: 'Consultation', desc: 'Discuss requirements with our expert team securely.' },
-               { num: '02', icon: <UploadCloud size={24}/>, title: 'Upload Data', desc: 'Upload your documents to our encrypted portal.' },
-               { num: '03', icon: <Bot size={24}/>, title: 'AI + CA Review', desc: 'Our AI and CAs work together to optimize your return.' },
-               { num: '04', icon: <CheckCircle2 size={24}/>, title: 'Filing Done', desc: 'Download your acknowledgement instantly.' },
+               { num: '01', icon: <Users size={24}/>, title: 'Sign In', desc: 'Open your tax preparation dashboard.' },
+               { num: '02', icon: <UploadCloud size={24}/>, title: 'Upload Form 16', desc: 'Add your salary document to prefill your review.' },
+               { num: '03', icon: <SearchCheck size={24}/>, title: 'Review Details', desc: 'Check your income, deductions, and taxes paid.' },
+               { num: '04', icon: <CheckCircle2 size={24}/>, title: 'Compare Regimes', desc: 'See estimates under the old and new tax regimes.' },
              ].map((step, i) => (
                <div key={i} className="relative flex flex-col items-center text-center group">
                  <div className="w-16 h-16 bg-white border-2 border-slate-100 shadow-sm rounded-full flex items-center justify-center mb-6 text-indigo-600 group-hover:border-indigo-600 group-hover:text-white group-hover:bg-indigo-600 transition-all duration-300">
