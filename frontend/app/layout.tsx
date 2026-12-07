@@ -1,5 +1,6 @@
 import './globals.css'
 import { Plus_Jakarta_Sans } from 'next/font/google'
+import { BRAND_NAME } from '@/lib/brand';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -7,7 +8,8 @@ const plusJakarta = Plus_Jakarta_Sans({
 })
 
 export const metadata = {
-  title: 'NexTax — Smart Tax Filing Platform',
+  title: `${BRAND_NAME} — Smart Tax Filing Platform`,
+  applicationName: BRAND_NAME,
   description: 'India\'s most trusted platform for ITR filing, tax optimization, and maximum refunds.',
 }
 

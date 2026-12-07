@@ -4,6 +4,7 @@ from typing import Dict, Any, Optional
 from datetime import datetime, date
 import re
 
+from app.core.brand import BRAND_NAME
 from app.database import get_db
 from app.models.form16_import import Form16Import
 from app.models.user import User
@@ -108,9 +109,9 @@ def export_itr_json(
             "ITR1": {
                 "CreationInfo": {
                     "SWVersionNo": "1.0",
-                    "SWCreatedBy": "NexTax",
-                    "XMLCreatedBy": "NexTax",
-                    "JSONCreatedBy": "NexTax",
+                    "SWCreatedBy": BRAND_NAME,
+                    "XMLCreatedBy": BRAND_NAME,
+                    "JSONCreatedBy": BRAND_NAME,
                     "XMLCreationDate": creation_date,
                     "JSONCreationDate": creation_date,
                     "IntermediaryCity": "Mumbai"

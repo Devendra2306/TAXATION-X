@@ -1,6 +1,6 @@
 # Prepare for AWS Deployment
 
-The [NexTax launch plan](docs/LAUNCH_PLAN.md) tracks release scope and readiness. This earlier AWS proposal records one hosting option. The repository also contains a Render blueprint and a Docker Compose configuration.
+The [TAXVA launch plan](docs/LAUNCH_PLAN.md) tracks release scope and readiness. This earlier AWS proposal records one hosting option. The repository also contains a Render blueprint and a Docker Compose configuration.
 
 We need to get the repository "AWS-ready". This means containerizing the frontend, configuring the backend for production, and creating a unified orchestration method that can be easily deployed to an AWS service like EC2, ECS, or Elastic Beanstalk.
 

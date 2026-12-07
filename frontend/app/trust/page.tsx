@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { ArrowLeft, ShieldCheck, Lock, FileCode, CheckCircle2 } from 'lucide-react';
+import { BRAND_NAME } from '@/lib/brand';
 
 export default function TrustPage() {
   return (
@@ -20,7 +21,7 @@ export default function TrustPage() {
           <ShieldCheck size={18} /> Bank-Grade Security
         </div>
         <h1 className="text-4xl md:text-5xl font-bold mb-6 text-slate-900 leading-tight">
-          Your data is safe with NexTax.
+          Your data is safe with {BRAND_NAME}.
         </h1>
         <p className="text-xl text-slate-600 leading-relaxed max-w-3xl mx-auto">
           Designed in accordance with Income Tax Department filing standards, security and privacy are at the core of everything we build.

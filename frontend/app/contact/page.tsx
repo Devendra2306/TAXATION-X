@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { ArrowLeft, Mail, Phone, MapPin, MessageSquare } from 'lucide-react';
+import { COMPANY_NAME } from '@/lib/brand';
 
 export default function ContactPage() {
   return (
@@ -56,7 +57,7 @@ export default function ContactPage() {
                   <div>
                     <h4 className="font-bold text-white mb-1">Office HQ</h4>
                     <p className="text-sm leading-relaxed">
-                      NexTax Software Pvt. Ltd.<br/>
+                      {COMPANY_NAME}<br/>
                       Ground Floor, Cyber Hub, Sector 1<br/>
                       New Delhi - 110001, India
                     </p>

@@ -23,6 +23,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { initiatePayUCheckout } from '@/lib/payu';
 import { baseFilingAmount, calculateFilingTotal, filingCouponDiscount, hasCapitalGainsOrLosses, investmentQuoteHref } from '@/lib/filing-price';
+import { BRAND_NAME } from '@/lib/brand';
 
 export default function PayAndContinueFilingPage() {
   // User details
@@ -203,7 +204,7 @@ export default function PayAndContinueFilingPage() {
           <div className="p-4 bg-white rounded-2xl border border-slate-200/90 flex items-center gap-3 text-xs text-slate-600 shadow-2xs">
             <Shield className="w-6 h-6 text-indigo-600 shrink-0" />
             <div>
-              <strong className="text-slate-900 block font-bold">NexTax NOTICE PROTECT</strong>
+              <strong className="text-slate-900 block font-bold">{BRAND_NAME} NOTICE PROTECT</strong>
               <span>Received an ITD inquiry notice? We handle the response for free. Computation error? 100% Refund guarantee.</span>
             </div>
           </div>

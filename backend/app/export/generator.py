@@ -2,6 +2,8 @@ import json
 import hashlib
 from datetime import datetime
 
+from app.core.brand import BRAND_NAME
+
 def generate_itr1_json(user_data: dict, tax_computation: dict, assessment_year: str = "2026-27") -> dict:
     """
     Generates a schema-compliant ITR-1 JSON payload based on official schema requirements for the given assessment year.
@@ -19,8 +21,8 @@ def generate_itr1_json(user_data: dict, tax_computation: dict, assessment_year: 
             "ITR1": {
                 "CreationInfo": {
                     "SWVersionNo": "1.0",
-                    "SWCreatedBy": "OFS_TAXATION_101",
-                    "JSONCreatedBy": "OFS_TAXATION",
+                    "SWCreatedBy": BRAND_NAME,
+                    "JSONCreatedBy": BRAND_NAME,
                     "JSONCreationDate": creation_date
                 },
                 "Form_ITR1": {

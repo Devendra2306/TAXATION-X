@@ -26,6 +26,7 @@ if os.getenv("SENTRY_DSN"):
     except ImportError:
         logger.warning("sentry-sdk is not installed, skipping Sentry initialization.")
 
+from .config import settings
 from .database import engine
 from . import models
 from .routers import auth, upload, chat, profile, itr, payment
@@ -42,7 +43,7 @@ except Exception as e:
 check_and_log_unverified_endpoints()
 
 app = FastAPI(
-    title="OFS Taxation Platform API",
+    title=f"{settings.PROJECT_NAME} API",
     description="API for the ITR Filing Platform and WhatsApp Bot",
     version="1.0.0",
 )
@@ -85,7 +86,7 @@ app.add_middleware(
 
 @app.get("/")
 async def root():
-    return {"message": "Welcome to OFS Taxation API"}
+    return {"message": f"Welcome to {settings.PROJECT_NAME} API"}
 
 @app.get("/health")
 async def health_check():

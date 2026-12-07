@@ -9,6 +9,7 @@ from typing import Optional, Dict, Any
 from fastapi import HTTPException
 
 from app.config import settings
+from app.core.brand import BRAND_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +198,7 @@ async def verify_pan_number(pan_number: str, name: str = "Unknown", dob: str = "
                     "name_as_per_pan": name,
                     "date_of_birth": dob,          # Required: DD/MM/YYYY
                     "consent": "Y",
-                    "reason": "Income tax filing identity verification — OFS Taxation Platform"
+                    "reason": f"Income tax filing identity verification — {BRAND_NAME}"
                 }
             )
 

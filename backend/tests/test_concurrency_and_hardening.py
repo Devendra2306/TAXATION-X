@@ -151,7 +151,7 @@ def test_validate_itr1_schema_detects_ay_mismatch():
             "ITR1": {
                 "CreationInfo": {
                     "SWVersionNo": "1.0",
-                    "SWCreatedBy": "NexTax",
+                    "SWCreatedBy": "TAXVA",
                     "XMLCreationDate": "2026-05-01"
                 },
                 "Form_ITR1": {
@@ -188,7 +188,7 @@ def test_validate_itr1_schema_detects_tax_reconciliation_error():
             "ITR1": {
                 "CreationInfo": {
                     "SWVersionNo": "1.0",
-                    "SWCreatedBy": "NexTax",
+                    "SWCreatedBy": "TAXVA",
                     "XMLCreationDate": "2025-05-01"
                 },
                 "Form_ITR1": {

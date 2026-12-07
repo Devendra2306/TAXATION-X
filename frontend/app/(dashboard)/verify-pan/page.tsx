@@ -23,6 +23,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { BRAND_NAME } from '@/lib/brand';
 
 // Types for the 5 workflow stages
 type FlowStep = 'pan_input' | 'itd_otp' | 'prefilling';
@@ -718,7 +719,7 @@ export default function StartFilingWorkflowPage() {
           </div>
 
           <div className="text-[11px] text-slate-400">
-            Your data is 100% secure with NexTax.
+            Your data is 100% secure with {BRAND_NAME}.
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-const appOrigin = 'https://nextax.invalid';
+const appOrigin = 'https://taxva.invalid';
 
 export function postAuthDestination(redirect: string | null) {
   if (!redirect?.startsWith('/')) return '/dashboard';

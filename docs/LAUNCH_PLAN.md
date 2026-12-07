@@ -1,6 +1,6 @@
-# NexTax launch plan
+# TAXVA launch plan
 
-The proposed first release is an individual income-tax preparation preview. Start with the Form 16 review and old-versus-new regime comparison for the assessment years NexTax verifies. Keep official filing, paid filing plans, and the RFQ expansion visible as “Launching soon” until their release requirements are met. The repository does not establish a public launch date.
+The proposed first release is an individual income-tax preparation preview. Start with the Form 16 review and old-versus-new regime comparison for the assessment years TAXVA verifies. Keep official filing, paid filing plans, and the RFQ expansion visible as “Launching soon” until their release requirements are met. The repository does not establish a public launch date.
 
 ## What exists today
 

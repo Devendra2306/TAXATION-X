@@ -5,10 +5,11 @@ import { Logo } from '@/components/Logo';
 import { serviceInquiryHref } from '@/lib/marketing';
 import { GstWorkspace } from './gst-workspace';
 import { reconciliation, rupees, totals } from './sample-data';
+import { BRAND_NAME } from '@/lib/brand';
 
 export const metadata: Metadata = {
-  title: 'GST Auto-Filing Workspace | NexTax',
-  description: 'Explore a sample GST workflow for GSTR-1, GSTR-2B reconciliation, and GSTR-3B review in NexTax.',
+  title: `GST Auto-Filing Workspace | ${BRAND_NAME}`,
+  description: `Explore a sample GST workflow for GSTR-1, GSTR-2B reconciliation, and GSTR-3B review in ${BRAND_NAME}.`,
 };
 
 const gstPortal = 'https://www.gst.gov.in/';
@@ -46,7 +47,7 @@ export default function GstFilingPage() {
               <a href="#workspace" className="mt-7 inline-flex items-center gap-2 rounded-xl bg-teal-300 px-5 py-3 text-sm font-bold text-slate-950 transition-colors hover:bg-teal-200">
                 Try the sample workspace <ArrowDown size={16} aria-hidden="true" />
               </a>
-              <p className="mt-4 text-sm text-slate-300">Uses sample data. Live filing is unavailable in NexTax.</p>
+              <p className="mt-4 text-sm text-slate-300">Uses sample data. Live filing is unavailable in {BRAND_NAME}.</p>
             </div>
 
             <div className="rounded-2xl border border-white/15 bg-[#182d43] p-5 shadow-xl sm:p-6">
@@ -90,7 +91,7 @@ export default function GstFilingPage() {
               Official GSTR-2B guide <ArrowUpRight size={14} aria-hidden="true" />
             </a>
             <a href={serviceInquiryHref('GST auto-filing')} className="inline-flex items-center gap-1.5 font-semibold text-teal-800 hover:underline">
-              Ask NexTax about live filing <ArrowUpRight size={14} aria-hidden="true" />
+              Ask {BRAND_NAME} about live filing <ArrowUpRight size={14} aria-hidden="true" />
             </a>
           </div>
         </section>

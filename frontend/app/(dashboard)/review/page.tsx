@@ -25,6 +25,7 @@ import { initiatePayUCheckout } from '@/lib/payu';
 import { hasCapitalGainsOrLosses, investmentQuoteHref } from '@/lib/filing-price';
 import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
 import { useTaxEstimate } from '@/lib/tax-estimate';
+import { BRAND_NAME } from '@/lib/brand';
 
 type Form16Employer = {
   filename: string;
@@ -754,7 +755,7 @@ export default function TaxSummaryReviewPage() {
       {/* ============================================================ */}
       <div className="pt-6 border-t border-slate-200 text-[11px] text-slate-400 leading-relaxed space-y-3">
         <p>
-          NexTax (OFS Taxation) is an electronic tax preparation platform integrated with developer API infrastructure. E-filing services and data synchronization are executed via Sandbox.co.in API protocols.
+          {BRAND_NAME} is an electronic tax preparation platform integrated with developer API infrastructure. E-filing services and data synchronization are executed via Sandbox.co.in API protocols.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
           <div className="flex items-center gap-4 text-slate-500">
@@ -1155,7 +1156,7 @@ export default function TaxSummaryReviewPage() {
                         File stress-free within 30 minutes
                       </h2>
                       <p className="text-xs text-slate-500 mt-1">
-                        File end to end in 30 minutes with NexTax Filing Specialist.
+                        File end to end in 30 minutes with a {BRAND_NAME} Filing Specialist.
                       </p>
                     </div>
 

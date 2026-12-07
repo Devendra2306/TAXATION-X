@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { BRAND_NAME } from '@/lib/brand';
 
 interface LogoProps {
   className?: string;
@@ -29,7 +30,7 @@ export function Logo({ className, size = 'md', href = '/' }: LogoProps) {
         </svg>
       </div>
       <span className={cn(s.text, 'font-bold tracking-tight text-foreground')}>
-        Nex<span className="text-gradient">Tax</span>
+        {BRAND_NAME.slice(0, 3)}<span className="text-gradient">{BRAND_NAME.slice(3)}</span>
       </span>
     </div>
   );

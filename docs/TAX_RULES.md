@@ -1,6 +1,6 @@
 # Statutory Tax Rules Reference: FY 2025-26 (AY 2026-27) & FY 2024-25 (AY 2025-26)
 
-This document specifies the official statutory provisions, slab rates, deductions, rebates, and scope limitations implemented in the **TAXATION-X / NexTax Tax Engine**.
+This document specifies the official statutory provisions, slab rates, deductions, rebates, and scope limitations implemented in the **TAXVA Tax Engine**.
 
 ---
 

@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { ArrowLeft, Briefcase, MapPin, Clock } from 'lucide-react';
+import { BRAND_NAME } from '@/lib/brand';
 
 export default function CareersPage() {
   const jobs = [
@@ -64,7 +65,7 @@ export default function CareersPage() {
       
       {/* Perks */}
       <section className="max-w-4xl mx-auto px-6 mt-20 text-center">
-        <h3 className="text-xl font-bold mb-8 text-slate-400 uppercase tracking-widest">Why join NexTax?</h3>
+        <h3 className="text-xl font-bold mb-8 text-slate-400 uppercase tracking-widest">Why join {BRAND_NAME}?</h3>
         <div className="grid md:grid-cols-3 gap-6">
           <div className="p-6 rounded-xl bg-blue-50 border border-blue-100">
             <h4 className="font-bold text-blue-900 mb-2">Health First</h4>

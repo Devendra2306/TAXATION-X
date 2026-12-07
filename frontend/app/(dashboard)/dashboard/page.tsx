@@ -19,6 +19,7 @@ import { DashboardNameContext } from '@/lib/dashboard-profile';
 import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
 import { fetchFilingStatus, type FilingStatus } from '@/lib/filing-status';
 import { serviceInquiryHref } from '@/lib/marketing';
+import { BRAND_NAME } from '@/lib/brand';
 
 const filingGuideSteps = [
   {
@@ -410,7 +411,7 @@ export default function DashboardPage() {
       {/* ============================================================ */}
       <div className="pt-8 border-t border-slate-200 text-[11px] text-slate-400 leading-relaxed space-y-3">
         <p>
-          NexTax (OFS Taxation) helps you prepare and review your return. Filing options depend on provider availability.
+          {BRAND_NAME} helps you prepare and review your return. Filing options depend on provider availability.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
           <div className="flex items-center gap-4 text-slate-500">

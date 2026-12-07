@@ -9,6 +9,7 @@ import { Logo } from '@/components/Logo';
 import { postAuthDestination } from '@/lib/auth-navigation';
 import { auth } from '@/lib/firebase';
 import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
+import { BRAND_NAME } from '@/lib/brand';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -131,7 +132,7 @@ export default function SignupPage() {
         </motion.div>
 
         <p className="relative text-xs text-white/40">
-          Join 8 million+ Indians who trust NexTax
+          Prepare your taxes with {BRAND_NAME}
         </p>
       </div>
 

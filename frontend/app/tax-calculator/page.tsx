@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Calculator, ArrowRight, Info, ShieldCheck, ChevronDown, CheckCircle2, ChevronRight, Star } from 'lucide-react';
+import { BRAND_NAME } from '@/lib/brand';
 
 export default function TaxCalculatorPage() {
   // Assessment Year & Age Group
@@ -107,7 +108,7 @@ export default function TaxCalculatorPage() {
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link href="/" className="text-xl font-bold text-slate-800 flex items-center gap-2">
             <div className="w-6 h-6 bg-amber-400 rounded-md"></div>
-            NexTax
+            {BRAND_NAME}
           </Link>
           <div className="flex items-center gap-5">
             {/* Marketing Ad / Promoted Action */}

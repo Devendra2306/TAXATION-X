@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
+from app.models.api_usage import ApiUsageLog
 from app.models.user import User
 from app.models.tax_profile import TaxProfile
 from app.models.tax_computation import TaxComputation
@@ -47,6 +48,7 @@ def test_postgres_concurrent_first_submits_only_call_sandbox_once():
         setup_session.query(Filing).filter(Filing.user_id == existing_user.id).delete()
         setup_session.query(TaxComputation).filter(TaxComputation.user_id == existing_user.id).delete()
         setup_session.query(TaxProfile).filter(TaxProfile.user_id == existing_user.id).delete()
+        setup_session.query(ApiUsageLog).filter(ApiUsageLog.user_id == existing_user.id).delete()
         setup_session.query(User).filter(User.id == existing_user.id).delete()
         setup_session.commit()
 
@@ -133,6 +135,7 @@ def test_postgres_concurrent_first_submits_only_call_sandbox_once():
     verify_session.query(Filing).filter(Filing.user_id == user_id).delete()
     verify_session.query(TaxComputation).filter(TaxComputation.user_id == user_id).delete()
     verify_session.query(TaxProfile).filter(TaxProfile.user_id == user_id).delete()
+    verify_session.query(ApiUsageLog).filter(ApiUsageLog.user_id == user_id).delete()
     verify_session.query(User).filter(User.id == user_id).delete()
     verify_session.commit()
     verify_session.close()

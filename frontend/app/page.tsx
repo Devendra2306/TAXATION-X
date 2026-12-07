@@ -24,6 +24,7 @@ import { useState } from 'react';
 import { Logo } from '@/components/Logo';
 import Chatbot from '@/components/Chatbot';
 import { serviceInquiryHref } from '@/lib/marketing';
+import { BRAND_NAME } from '@/lib/brand';
 
 const calculators = [
   { title: 'Income tax calculator', detail: 'Compare the Old and New regimes', href: '/tax-calculator' },
@@ -45,7 +46,7 @@ const services = [
   { icon: Clock, title: 'Advance Tax Planning', desc: 'Estimate instalments and interest', href: '/advance-tax-calculator', action: 'Open calculator' },
   { icon: Users, title: 'CA Practice Portal', desc: 'Client, document, and billing management' },
   { icon: MessageSquare, title: 'WhatsApp Updates', desc: 'Filing receipts and tax reminders' },
-  { icon: PhoneCall, title: 'Contact NexTax', desc: 'Ask about company setup, accounting, audit, or consultation', href: serviceInquiryHref('services'), action: 'Email NexTax' },
+  { icon: PhoneCall, title: `Contact ${BRAND_NAME}`, desc: 'Ask about company setup, accounting, audit, or consultation', href: serviceInquiryHref('services'), action: `Email ${BRAND_NAME}` },
 ];
 
 export default function LandingPage() {
@@ -174,7 +175,7 @@ export default function LandingPage() {
                   
                   <a href={serviceInquiryHref('tax preparation')} className="w-full flex items-center justify-center gap-2 bg-transparent border border-white/20 text-white font-semibold py-3.5 rounded-xl hover:bg-white/5 transition-all active:scale-[0.98]">
                     <PhoneCall size={18} className="text-indigo-400" />
-                    Contact NexTax
+                    Contact {BRAND_NAME}
                   </a>
                 </div>
               </motion.div>

@@ -87,7 +87,7 @@ def auth_headers(auth_user):
 def test_api_root_endpoint(client):
     res = client.get("/")
     assert res.status_code == 200
-    assert res.json() == {"message": "Welcome to OFS Taxation API"}
+    assert res.json() == {"message": "Welcome to TAXVA BUSINESS SOLUTION PRIVATE LIMITED API"}
 
 
 def test_api_health_endpoint(client):

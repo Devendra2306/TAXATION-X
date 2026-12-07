@@ -17,6 +17,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { BRAND_NAME } from '@/lib/brand';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -45,7 +46,7 @@ export default function Chatbot({ isOpen: controlledIsOpen, onClose: controlledO
   const initialGreeting: ChatMessage = {
     role: 'assistant',
     content:
-      "👋 Hello! I am **NexTax AI**, your certified Chartered Accountant assistant for **FY 2024-25 (AY 2025-26)**.\n\n" +
+      `👋 Hello! I am **${BRAND_NAME} AI**, your certified Chartered Accountant assistant for **FY 2024-25 (AY 2025-26)**.\n\n` +
       "I can help you calculate taxes, choose between Old & New regimes, maximize 80C/80D deductions, and file Form 16 accurately. What would you like to know?"
   };
 
@@ -198,7 +199,7 @@ export default function Chatbot({ isOpen: controlledIsOpen, onClose: controlledO
           whileTap={{ scale: 0.95 }}
           onClick={() => handleToggle(true)}
           className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white px-4 py-3.5 rounded-full shadow-[0_12px_32px_rgba(15,23,42,0.35)] border border-white/20 hover:shadow-indigo-500/25 transition-all group"
-          aria-label="Open NexTax AI Assistant"
+          aria-label={`Open ${BRAND_NAME} AI Assistant`}
         >
           <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-cyan-400 flex items-center justify-center text-white shadow-sm shrink-0">
             <Sparkles size={16} className="group-hover:rotate-12 transition-transform duration-300" />
@@ -231,7 +232,7 @@ export default function Chatbot({ isOpen: controlledIsOpen, onClose: controlledO
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <h3 className="font-bold text-sm tracking-tight text-white">NexTax CA Assistant</h3>
+                      <h3 className="font-bold text-sm tracking-tight text-white">{BRAND_NAME} CA Assistant</h3>
                       <span className="text-[10px] font-semibold bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 px-1.5 py-0.2 rounded-full">
                         AI Certified
                       </span>
@@ -313,7 +314,7 @@ export default function Chatbot({ isOpen: controlledIsOpen, onClose: controlledO
                   </div>
                   <div className="bg-white border border-slate-200/80 text-slate-600 p-3.5 rounded-2xl rounded-bl-none shadow-sm flex items-center gap-2">
                     <Loader2 size={16} className="animate-spin text-indigo-600" />
-                    <span className="text-xs font-medium text-slate-500">NexTax AI analyzing tax laws...</span>
+                    <span className="text-xs font-medium text-slate-500">{BRAND_NAME} AI analyzing tax laws...</span>
                   </div>
                 </div>
               )}

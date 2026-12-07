@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, ClipboardCheck, Download, FileText, GitCompareArrows } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { reconciliation, rupees, sales, totals } from './sample-data';
+import { BRAND_NAME } from '@/lib/brand';
 
 const steps = [
   { id: 'sales', form: 'GSTR-1', label: 'Sales summary', icon: FileText },
@@ -44,7 +45,7 @@ function downloadReport(rows: typeof reconciliation, filter: Filter) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'nextax-sample-gstr-2b-' + filter.toLowerCase().replaceAll(' ', '-') + '.csv';
+  link.download = `${BRAND_NAME.toLowerCase()}-sample-gstr-2b-${filter.toLowerCase().replaceAll(' ', '-')}.csv`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

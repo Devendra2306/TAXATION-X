@@ -1,8 +1,9 @@
-# NexTax Platform — Enterprise Taxation & GST Suite
+# TAXVA Platform — Enterprise Taxation & GST Suite
 ## RFQ Scope, Product Vision & Handover Specification Document
 
 **Confidential & Proprietary Commercial Specification**  
-**Entity:** OFS Taxation Private Limited / NexTax Commercial Enterprise Platform  
+**Entity:** TAXVA BUSINESS SOLUTION PRIVATE LIMITED
+
 **Author & Engineering Lead:** Devendra (`devdiwakar27@gmail.com` / GitHub: `Devendra2306`)  
 **Document Version:** 2.0.0 (Comprehensive Multi-Taxation & GST Suite Edition)  
 **Date:** November 2026  
@@ -11,7 +12,7 @@
 
 ## 1. Executive Summary & Strategic Vision
 
-**NexTax** (by OFS Taxation Private Limited) is expanding from an AI-first individual ITR platform into a **Full-Stack Commercial Taxation Ecosystem** competing directly with **ClearTax, Quicko, and Zoho Books**. 
+**TAXVA** is expanding from an AI-first individual ITR platform into a **Full-Stack Commercial Taxation Ecosystem** competing directly with **ClearTax, Quicko, and Zoho Books**.
 
 The expanded ecosystem encompasses:
 1. **Direct Tax Suite**: Individual (ITR-1/2), Professionals & Freelancers (ITR-4 Sugam u/s 44AD/44ADA), and Business/Corporate Returns (ITR-3, ITR-5, ITR-6 with Tax Audit u/s 44AB).
@@ -29,7 +30,7 @@ This document serves as the **official blueprint for issuing the Request for Quo
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 NEXTAX UNIFIED TAXATION CLIENT                                   │
+│                                 TAXVA UNIFIED TAXATION CLIENT                                    │
 │            Next.js 16 (App Router) • TypeScript • Tailwind CSS • Enterprise Component Suite       │
 └─────────────────────────────────┬──────────────────────────────────┬─────────────────────────────┘
                                   │                                  │
@@ -175,12 +176,12 @@ Vendors responding to the RFQ must provide quotations, technical architectures, 
 
 ## 5. What We Are Providing (The Handover Deliverables Package)
 
-OFS Taxation / Devendra transfers the following complete intellectual property and operational handover package:
+The proposed TAXVA handover package includes the following assets:
 
 | # | Handover Deliverable | Asset Location / Format | Scope & Purpose |
 | :- | :--- | :--- | :--- |
 | **1** | **Complete Source Code** | GitHub: `https://github.com/Devendra2306/TAXATION-X.git` | Full Next.js 16 frontend and FastAPI backend with clean git history under Devendra. |
-| **2** | **Proprietary Commercial License** | [`LICENSE`](./LICENSE) | Legally binding enterprise commercial license assigning all IP to OFS Taxation Private Limited. |
+| **2** | **Proprietary Commercial License** | [`LICENSE`](./LICENSE) | Existing license and usage terms for the repository. |
 | **3** | **Interactive API Documentation** | OpenAPI 3.0 / Swagger UI at `/docs` | Complete API schemas, request/response models, and error codes for all backend routes. |
 | **4** | **Database Schema & ORM Models** | [`backend/app/models/`](./backend/app/models/) | Fully structured SQLAlchemy models (`User`, `Payment`, `TaxProfile`, `TaxComputation`, `Filing`). |
 | **5** | **AI Form 16 Parsing Pipeline** | [`backend/app/parsing/form16.py`](./backend/app/parsing/form16.py) | Multimodal Gemini prompt engineering and structured JSON extraction routines. |
@@ -188,7 +189,7 @@ OFS Taxation / Devendra transfers the following complete intellectual property a
 | **7** | **DevOps & Deployment Blueprints** | `docker-compose.yml`, `render.yaml`, Vercel config | Zero-downtime deployment scripts for both containerized and serverless environments. |
 | **8** | **Environment Configuration Templates**| `.env.example`, `.env.production.example` | Complete list of all operational environment variables, keys, and endpoints. |
 | **9** | **Audit Test Suites** | TypeScript (`tsc`) & Python verification scripts | End-to-end cryptographic and type-safety verification suites with zero compilation errors. |
-| **10**| **Technical Architecture Guide** | [`NEXTAX_TECH_STACK.md`](./NEXTAX_TECH_STACK.md) | In-depth engineering rationale, data flow diagrams, and integration specifications. |
+| **10**| **Technical Architecture Guide** | [`TAXVA_TECH_STACK.md`](./TAXVA_TECH_STACK.md) | In-depth engineering rationale, data flow diagrams, and integration specifications. |
 | **11**| **Repository Protection & Fork Control**| [`README.md`](./README.md) | Instructions on disabling forking, setting up private repo controls, and protecting enterprise IP. |
 | **12**| **Knowledge Transfer (KT) Support** | Virtual Sessions / Handover Walkthrough | 2 structured knowledge transfer sessions covering codebase walkthrough, API integration, and deployment. |
 
@@ -226,4 +227,4 @@ Vendors responding to this RFQ must submit proposals structured according to the
 * **Engineering Lead & Author:** Devendra (`Devendra2306`)
 * **Email:** `devdiwakar27@gmail.com`
 * **Repository:** [https://github.com/Devendra2306/TAXATION-X.git](https://github.com/Devendra2306/TAXATION-X.git)
-* **Organization:** OFS Taxation Private Limited / NexTax Commercial Enterprise Platform
+* **Organization:** TAXVA BUSINESS SOLUTION PRIVATE LIMITED

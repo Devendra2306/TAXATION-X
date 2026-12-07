@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { ArrowLeft, Target, Users, Shield, Zap } from 'lucide-react';
+import { BRAND_NAME, COMPANY_NAME } from '@/lib/brand';
 
 export default function AboutPage() {
   return (
@@ -21,7 +22,7 @@ export default function AboutPage() {
           Simplifying taxes for the modern Indian workforce.
         </h1>
         <p className="text-xl text-slate-600 leading-relaxed max-w-3xl mx-auto">
-          At NexTax, we believe that filing your taxes shouldn&apos;t require a degree in finance. We are a fast-growing financial technology company dedicated to making tax compliance automated, accurate, and stress-free.
+          At {BRAND_NAME}, we believe that filing your taxes shouldn&apos;t require a degree in finance. We are a fast-growing financial technology company dedicated to making tax compliance automated, accurate, and stress-free.
         </p>
       </section>
 
@@ -44,7 +45,7 @@ export default function AboutPage() {
               </div>
               <h2 className="text-2xl font-bold mb-4">Who We Are</h2>
               <p className="text-slate-600 leading-relaxed">
-                Founded in 2021 by a group of passionate Chartered Accountants and Software Engineers, NexTax has quickly grown into a trusted platform for thousands of taxpayers. We are a mid-sized team of 40+ dedicated professionals based in New Delhi, working every day to refine our tax engines.
+                {COMPANY_NAME} develops tax preparation tools for individuals and small businesses in India.
               </p>
             </div>
           </div>
@@ -55,16 +56,16 @@ export default function AboutPage() {
               </div>
               <h2 className="text-2xl font-bold mb-4">Compliant & Secure</h2>
               <p className="text-slate-600 leading-relaxed">
-                Read about how NexTax handles tax information on our <Link href="/trust" className="font-semibold text-blue-700 hover:underline">Security and Privacy page</Link>.
+                Read about how {BRAND_NAME} handles tax information on our <Link href="/trust" className="font-semibold text-blue-700 hover:underline">Security and Privacy page</Link>.
               </p>
             </div>
             <div className="p-12">
               <div className="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center text-amber-600 mb-6">
                 <Zap size={24} />
               </div>
-              <h2 className="text-2xl font-bold mb-4">The NexTax Advantage</h2>
+              <h2 className="text-2xl font-bold mb-4">The {BRAND_NAME} Advantage</h2>
               <p className="text-slate-600 leading-relaxed">
-                NexTax helps you review Form 16 details and compare tax regimes. Government prefill and direct e-filing are launching soon.
+                {BRAND_NAME} helps you review Form 16 details and compare tax regimes. Government prefill and direct e-filing are launching soon.
               </p>
             </div>
           </div>
@@ -75,7 +76,7 @@ export default function AboutPage() {
       <section className="max-w-4xl mx-auto px-6 mt-24 text-center">
         <h2 className="text-3xl font-bold mb-6">Ready to prepare your return?</h2>
         <Link href="/login" className="inline-block bg-[#1678fb] text-white font-bold py-3 px-8 rounded-lg shadow-lg hover:bg-blue-600 transition-colors">
-          Join NexTax Today
+          Join {BRAND_NAME} Today
         </Link>
       </section>
     </div>
