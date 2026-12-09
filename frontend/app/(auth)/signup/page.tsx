@@ -3,9 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ShieldCheck, Loader2, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Loader2, ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Logo } from '@/components/Logo';
+import { AuthBrandPanel } from '@/components/AuthBrandPanel';
+import { postAuthDestination } from '@/lib/auth-navigation';
 import { auth } from '@/lib/firebase';
 import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 
@@ -21,21 +23,13 @@ export default function SignupPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    router.prefetch(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
     // Pre-warm backend API to wake up cold starts (e.g. Render/Serverless)
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
     fetch(`${API_URL}/health`, { method: 'GET' }).catch(() => {});
-  }, []);
+  }, [router]);
 
-  const getDestination = () => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const redirect = params.get('redirect');
-      if (redirect && redirect.startsWith('/')) {
-        return redirect;
-      }
-    }
-    return '/dashboard';
-  };
+  const getDestination = () => postAuthDestination(new URLSearchParams(window.location.search).get('redirect'));
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -85,7 +79,7 @@ export default function SignupPage() {
         }
         router.push(getDestination());
       } else {
-        router.push('/login?registered=true');
+        router.push(`/login?${new URLSearchParams({ registered: 'true', redirect: getDestination() })}`);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Registration failed');
@@ -94,53 +88,9 @@ export default function SignupPage() {
     }
   };
 
-  const perks = [
-    'Free Form 16 auto-parsing',
-    'Old vs New regime comparison',
-    'AI-powered tax optimization',
-    '256-bit encrypted data storage',
-  ];
-
   return (
     <div className="min-h-screen flex">
-      {/* Left panel */}
-      <div className="hidden lg:flex w-[44%] relative overflow-hidden flex-col justify-between p-12 xl:p-16">
-        <div className="absolute inset-0 bg-gradient-to-br from-[hsl(260,80%,55%)] via-primary to-secondary" />
-        <div className="absolute inset-0 dot-pattern opacity-20" />
-
-        <div className="relative">
-          <Logo size="md" href="/" className="[&_span]:text-white [&_span_span]:from-white [&_span_span]:to-emerald-200" />
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="relative"
-        >
-          <h2 className="text-3xl xl:text-4xl font-bold text-white mb-6 leading-tight">
-            Start saving on taxes today
-          </h2>
-          <ul className="space-y-4">
-            {perks.map((perk, i) => (
-              <motion.li
-                key={perk}
-                initial={{ opacity: 0, x: -16 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.2 + i * 0.1 }}
-                className="flex items-center gap-3"
-              >
-                <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
-                <span className="text-white/90 text-sm font-medium">{perk}</span>
-              </motion.li>
-            ))}
-          </ul>
-        </motion.div>
-
-        <p className="relative text-xs text-white/40">
-          Join 8 million+ Indians who trust NexTax
-        </p>
-      </div>
+      <AuthBrandPanel />
 
       {/* Right form */}
       <div className="flex-1 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-16 xl:px-20 bg-background">
@@ -154,7 +104,6 @@ export default function SignupPage() {
           className="mx-auto w-full max-w-[420px]"
         >
           <div className="mb-8">
-            <p className="text-sm font-semibold text-primary mb-1">Get started free</p>
             <h2 className="text-3xl font-bold text-foreground tracking-tight">Create your account</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Already have an account?{' '}
@@ -243,6 +192,7 @@ export default function SignupPage() {
                   id="full_name"
                   name="full_name"
                   type="text"
+                  autoComplete="name"
                   required
                   value={formData.full_name}
                   onChange={handleChange}
@@ -283,11 +233,6 @@ export default function SignupPage() {
                   className="input-field"
                   placeholder="Min. 8 characters"
                 />
-              </div>
-
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-100">
-                <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span className="text-xs text-emerald-700 font-medium">Your data is secured with 256-bit encryption</span>
               </div>
 
               <button

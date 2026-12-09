@@ -12,11 +12,7 @@ const config: Config = {
         background: "var(--background)",
         foreground: "var(--foreground)",
         primary: {
-          DEFAULT: "hsl(245, 85%, 65%)",
-          foreground: "#ffffff",
-        },
-        secondary: {
-          DEFAULT: "hsl(190, 90%, 55%)",
+          DEFAULT: "#0c396c",
           foreground: "#ffffff",
         },
         destructive: {

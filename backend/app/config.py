@@ -4,12 +4,14 @@ from typing import Annotated
 from pydantic import StringConstraints, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.brand import COMPANY_NAME
+
 # Create base dir for sqlite
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DB_URL = f"sqlite:///{os.path.join(BASE_DIR, 'ofs_tax.db')}"
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "NexTax Platform"
+    PROJECT_NAME: str = COMPANY_NAME
     # Fallback to sqlite if postgres is not provided in env
     DATABASE_URL: str = os.getenv("DATABASE_URL", DEFAULT_DB_URL)
     REDIS_URL: str = "redis://localhost:6379/0"

@@ -1,84 +1,59 @@
-"use client";
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowLeft, ShieldCheck, Lock, FileCode, CheckCircle2 } from 'lucide-react';
+import { FileText, KeyRound, MessageSquare } from 'lucide-react';
+import { PublicFooter } from '@/components/PublicFooter';
+import { PublicHeader } from '@/components/PublicHeader';
+import { BRAND_NAME } from '@/lib/brand';
+
+export const metadata: Metadata = { title: `Security and privacy | ${BRAND_NAME}` };
+
+const topics = [
+  {
+    icon: KeyRound,
+    title: 'Account access',
+    description: 'Sign in to import Form 16 or open your saved tax preparation draft. The public calculators and sample GST workspace are available without signing in.',
+  },
+  {
+    icon: FileText,
+    title: 'Form 16 import',
+    description: 'TAXVA uses the salary and TDS details it reads from your uploaded PDF to fill in your draft. When AI extraction is enabled, an unreadable or incomplete import may send the PDF or its text to Google Gemini. Check the extracted figures on the review screen.',
+  },
+  {
+    icon: MessageSquare,
+    title: 'AI assistant',
+    description: 'The homepage assistant sends your chat messages for a response. Keep PAN, passwords, OTPs, and personal documents out of your messages.',
+  },
+];
 
 export default function TrustPage() {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-24">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center">
-          <Link href="/" className="flex items-center gap-2 text-slate-500 hover:text-[#1678fb] transition-colors font-semibold text-sm">
-            <ArrowLeft size={16} /> Back to Home
-          </Link>
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <PublicHeader />
+      <main>
+        <section className="bg-brand-deep text-white">
+          <div className="mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-16">
+            <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Security and privacy</h1>
+            <p className="mt-4 max-w-xl text-base/7 text-slate-200 sm:text-lg/8">
+              When {BRAND_NAME} uses your account information, tax documents, and chat messages.
+            </p>
+          </div>
+        </section>
+        <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
+          <div className="grid gap-4 md:grid-cols-3">
+            {topics.map(({ icon: Icon, title, description }) => (
+              <section key={title} className="rounded-2xl border border-border bg-white p-6 shadow-sm">
+                <Icon size={22} className="mb-4 text-primary" aria-hidden="true" />
+                <h2 className="text-xl font-bold">{title}</h2>
+                <p className="mt-2 text-sm/6 text-slate-600">{description}</p>
+              </section>
+            ))}
+          </div>
+          <p className="mt-6 text-sm/6 text-slate-600">
+            For questions about your account or data, <Link href="/contact" className="font-semibold text-primary underline underline-offset-4">contact {BRAND_NAME}</Link>.
+          </p>
         </div>
-      </header>
-
-      {/* Hero */}
-      <section className="max-w-4xl mx-auto px-6 pt-20 pb-16 text-center">
-        <div className="inline-flex items-center gap-2 bg-emerald-100 text-emerald-800 font-semibold px-4 py-1.5 rounded-full text-sm mb-6">
-          <ShieldCheck size={18} /> Bank-Grade Security
-        </div>
-        <h1 className="text-4xl md:text-5xl font-bold mb-6 text-slate-900 leading-tight">
-          Your data is safe with NexTax.
-        </h1>
-        <p className="text-xl text-slate-600 leading-relaxed max-w-3xl mx-auto">
-          Designed in accordance with Income Tax Department filing standards, security and privacy are at the core of everything we build.
-        </p>
-      </section>
-
-      {/* Grid Features */}
-      <section className="max-w-5xl mx-auto px-6">
-        <div className="grid md:grid-cols-2 gap-8">
-          
-          <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm flex gap-6">
-            <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <Lock size={24} />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold mb-2">256-Bit Encryption</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                All data transmitted between your browser and our servers is secured using robust 256-bit TLS encryption. Your financial data is encrypted at rest using industry-standard AES-256 algorithms.
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm flex gap-6">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <FileCode size={24} />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold mb-2">Strict Access Control</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                We employ strict role-based access control (RBAC) across our infrastructure. Your sensitive tax data is never accessible to human operators unless you explicitly request support assistance.
-              </p>
-            </div>
-          </div>
-          
-        </div>
-      </section>
-
-      {/* ISO / Audits */}
-      <section className="max-w-4xl mx-auto px-6 mt-16 bg-[#1e2a3b] rounded-3xl p-12 text-center text-white shadow-xl">
-        <h2 className="text-2xl font-bold mb-8">Audited & Compliant</h2>
-        <div className="flex flex-col md:flex-row justify-center items-center gap-12">
-          <div className="flex items-center gap-3 text-slate-300">
-            <CheckCircle2 className="text-emerald-400" size={24} />
-            <span className="font-semibold text-lg">ISO 27001 Certified</span>
-          </div>
-          <div className="flex items-center gap-3 text-slate-300">
-            <CheckCircle2 className="text-emerald-400" size={24} />
-            <span className="font-semibold text-lg">SOC 2 Type II Audited</span>
-          </div>
-          <div className="flex items-center gap-3 text-slate-300">
-            <CheckCircle2 className="text-emerald-400" size={24} />
-            <span className="font-semibold text-lg">GDPR Compliant</span>
-          </div>
-        </div>
-        <p className="mt-8 text-sm text-slate-400 max-w-2xl mx-auto">
-          We conduct regular third-party penetration testing and vulnerability assessments to ensure our systems are immune to modern cyber threats. We pledge never to sell your PII (Personally Identifiable Information) to any third party.
-        </p>
-      </section>
+      </main>
+      <PublicFooter />
     </div>
   );
 }

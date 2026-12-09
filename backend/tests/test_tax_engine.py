@@ -190,6 +190,23 @@ def test_high_income_flag_and_itr1_ineligibility():
     assert len(res_eligible["warnings"]) == 0
 
 
+@pytest.mark.parametrize("calculate", [calculate_old_regime, calculate_new_regime])
+@pytest.mark.parametrize("threshold", [5_000_000, 10_000_000, 20_000_000])
+def test_surcharge_marginal_relief_caps_tax_before_cess(calculate, threshold):
+    boundary = calculate(0, other_income=threshold, assessment_year="2026-27")
+    above = calculate(0, other_income=threshold + 1_000, assessment_year="2026-27")
+    assert above["surcharge_marginal_relief"] > 0
+    assert above["total_tax"] == pytest.approx(boundary["total_tax"] + 1_040)
+
+
+def test_surcharge_above_five_crore_differs_by_regime():
+    old = calculate_old_regime(0, other_income=60_000_000, assessment_year="2026-27")
+    new = calculate_new_regime(0, other_income=60_000_000, assessment_year="2026-27")
+    assert old["surcharge"] == pytest.approx(old["slab_tax"] * 0.37)
+    assert new["surcharge"] == pytest.approx(new["slab_tax"] * 0.25)
+    assert old["cess"] == pytest.approx((old["slab_tax"] + old["surcharge"]) * 0.04)
+
+
 # ==============================================================================
 # Integration Tests for POST /api/tax/compute
 # ==============================================================================
@@ -274,6 +291,25 @@ def test_api_tax_compute_success_ay2026_27(client, db_session):
     assert comp.assessment_year == "2026-27"
     assert comp.new_total_tax == 52000.0
     assert comp.recommended_regime == "new"
+
+
+def test_api_tax_compute_refuses_to_ignore_capital_losses(client, db_session):
+    user = User(email="tax_losses@example.com", hashed_password="pw", full_name="Tax Losses")
+    db_session.add(user)
+    db_session.flush()
+    db_session.add(TaxProfile(user_id=user.id, gross_salary=900000.0, capital_gains=-1200.0))
+    db_session.commit()
+    token = create_access_token({"sub": user.email})
+
+    response = client.post(
+        "/api/tax/compute",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"assessment_year": "2026-27"},
+    )
+
+    assert response.status_code == 422
+    assert "capital gains or losses" in response.json()["detail"]
+    assert db_session.query(TaxComputation).filter_by(user_id=user.id).count() == 0
 
 
 def test_unsupported_assessment_year_raises():

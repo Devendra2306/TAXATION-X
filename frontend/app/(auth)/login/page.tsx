@@ -1,18 +1,27 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { CheckCircle2, Phone, Eye, EyeOff, ShieldCheck, Award, Lock, ChevronUp, ChevronDown, Sparkles, TrendingUp, FileCheck } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Eye, EyeOff } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { Logo } from '@/components/Logo';
+import { AuthBrandPanel } from '@/components/AuthBrandPanel';
+import { postAuthDestination } from '@/lib/auth-navigation';
 import { auth } from '@/lib/firebase';
 import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 
+const signupLinkClass = 'font-semibold text-primary hover:text-primary/80 transition-colors';
+
+function SignupLink() {
+  const redirect = postAuthDestination(useSearchParams().get('redirect'));
+  const href = redirect === '/dashboard' ? '/signup' : `/signup?${new URLSearchParams({ redirect })}`;
+  return <Link href={href} className={signupLinkClass}>Sign up free</Link>;
+}
+
 export default function LoginPage() {
-  const [showOtherOptions, setShowOtherOptions] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [signInMethod, setSignInMethod] = useState<'email' | 'google' | null>(null);
   const router = useRouter();
 
 
@@ -21,14 +30,15 @@ export default function LoginPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    router.prefetch(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
     // Pre-warm backend API to wake up cold starts (e.g. Render/Serverless)
     const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
     fetch(`${API_URL}/health`, { method: 'GET' }).catch(() => {});
-  }, []);
+  }, [router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    setSignInMethod('email');
     setError('');
     try {
       const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -49,106 +59,17 @@ export default function LoginPage() {
       if (data.user?.email) {
         localStorage.setItem('user_email', data.user.email);
       }
-      const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-      const redirect = params?.get('redirect');
-      router.push(redirect && redirect.startsWith('/') ? redirect : '/dashboard');
+      router.push(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
-      setLoading(false);
+      setSignInMethod(null);
     }
   };
 
   return (
     <div className="flex min-h-screen">
-      {/* LEFT — Brand panel */}
-      <div className="hidden lg:flex flex-col w-[44%] relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary via-[hsl(260,80%,55%)] to-secondary" />
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wNiI+PHBhdGggZD0iTTM2IDM0djItSDI0di0yaDEyek0zNiAyNHYySDI0di0yaDEyeiIvPjwvZz48L2c+PC9zdmc+')] opacity-60" />
-
-        <div className="relative flex-1 flex flex-col justify-center px-12 xl:px-16">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-          >
-            {/* Floating cards illustration */}
-            <div className="relative mb-12 h-48">
-              <motion.div
-                animate={{ y: [0, -8, 0] }}
-                transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-                className="absolute left-0 top-4 bg-white/15 backdrop-blur-md rounded-2xl p-4 border border-white/20 shadow-xl w-48"
-              >
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-400/30 flex items-center justify-center">
-                    <FileCheck className="w-4 h-4 text-white" />
-                  </div>
-                  <div>
-                    <p className="text-white/60 text-[10px] font-medium">Form 16 Parsed</p>
-                    <p className="text-white text-sm font-bold">100% Accurate</p>
-                  </div>
-                </div>
-                <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
-                  <div className="h-full w-full bg-emerald-400 rounded-full" />
-                </div>
-              </motion.div>
-
-              <motion.div
-                animate={{ y: [0, 8, 0] }}
-                transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
-                className="absolute right-0 top-0 bg-white/15 backdrop-blur-md rounded-2xl p-4 border border-white/20 shadow-xl w-44"
-              >
-                <div className="flex items-center gap-2 mb-3">
-                  <TrendingUp className="w-4 h-4 text-amber-300" />
-                  <span className="text-white text-xs font-semibold">Tax Saved</span>
-                </div>
-                <p className="text-2xl font-bold text-white">₹42,000</p>
-              </motion.div>
-
-              <motion.div
-                animate={{ y: [0, -6, 0] }}
-                transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
-                className="absolute left-1/4 bottom-0 bg-white/15 backdrop-blur-md rounded-2xl p-3 border border-white/20 shadow-xl"
-              >
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-300" />
-                  <span className="text-white text-xs font-medium">AI Optimized</span>
-                </div>
-              </motion.div>
-            </div>
-
-            <h2 className="text-3xl xl:text-4xl font-bold text-white mb-4 leading-tight">
-              File your ITR with<br />100% Accuracy
-            </h2>
-
-            <ul className="space-y-4 mt-8">
-              {[
-                'Maximum Tax Savings Guaranteed',
-                'Notice Protection with Money Back Guarantee',
-                'Seamless ITR filing with zero manual entry',
-              ].map((text, i) => (
-                <motion.li
-                  key={text}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.3 + i * 0.1 }}
-                  className="flex items-center gap-3"
-                >
-                  <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
-                  <span className="text-white/90 font-medium text-sm">{text}</span>
-                </motion.li>
-              ))}
-            </ul>
-          </motion.div>
-        </div>
-
-        <div className="relative px-12 xl:px-16 pb-10">
-          <Logo size="sm" href="/" className="[&_span]:text-white [&_span_span]:from-white [&_span_span]:to-emerald-200 mb-3" />
-          <p className="text-xs text-white/50 leading-relaxed max-w-sm">
-            Designed for Income Tax Department filing. 256-bit bank-grade encryption.
-          </p>
-        </div>
-      </div>
+      <AuthBrandPanel />
 
       {/* RIGHT — Form */}
       <div className="flex-1 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-16 xl:px-20 relative bg-background">
@@ -164,14 +85,16 @@ export default function LoginPage() {
         >
           <div className="mb-8">
             <p className="text-sm font-semibold text-primary mb-1">Welcome back!</p>
-            <h1 className="text-3xl font-bold text-foreground tracking-tight">Login to your account</h1>
+            <h1 className="text-3xl font-bold text-foreground tracking-tight">Log in to your account</h1>
           </div>
 
           <div className="space-y-4">
             <button 
               type="button"
+              disabled={signInMethod !== null}
               onClick={async () => {
-                setLoading(true);
+                setSignInMethod('google');
+                setError('');
                 try {
                   const provider = new GoogleAuthProvider();
                   provider.setCustomParameters({ prompt: 'select_account' });
@@ -199,9 +122,7 @@ export default function LoginPage() {
                     if (data.user?.email) {
                       localStorage.setItem('user_email', data.user.email);
                     }
-                    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-                    const redirect = params?.get('redirect');
-                    router.push(redirect && redirect.startsWith('/') ? redirect : '/dashboard');
+                    router.push(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
                   } else {
                     throw new Error('Failed to login with Google on backend');
                   }
@@ -209,7 +130,7 @@ export default function LoginPage() {
                   console.error(err);
                   setError('Google login failed. Try again.');
                 } finally {
-                  setLoading(false);
+                  setSignInMethod(null);
                 }
               }}
               className="w-full flex justify-center items-center gap-3 bg-white border border-border rounded-xl text-foreground font-medium py-3 text-sm hover:bg-muted hover:border-primary/20 transition-all shadow-sm">
@@ -219,33 +140,8 @@ export default function LoginPage() {
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
                 <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
               </svg>
-              Sign in with Google
+              {signInMethod === 'google' ? 'Signing in with Google…' : 'Sign in with Google'}
             </button>
-
-            <div className="flex items-center justify-center pt-1">
-              <button
-                onClick={() => setShowOtherOptions(!showOtherOptions)}
-                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-muted transition-colors"
-              >
-                Other sign-in options {showOtherOptions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
-            </div>
-
-            <AnimatePresence>
-              {showOtherOptions && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  className="space-y-2 overflow-hidden"
-                >
-                  <button className="w-full flex justify-center items-center gap-2 bg-white border border-border rounded-xl text-foreground font-medium py-2.5 text-sm hover:bg-muted transition-colors">
-                    <Phone className="w-4 h-4 text-primary" />
-                    Sign in with Phone
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
 
             <div className="relative py-3">
               <div className="absolute inset-0 flex items-center">
@@ -269,6 +165,8 @@ export default function LoginPage() {
               <input
                 id="email"
                 type="email"
+                aria-label="Email address"
+                autoComplete="username"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -279,6 +177,8 @@ export default function LoginPage() {
               <div className="relative">
                 <input
                   id="password"
+                  aria-label="Password"
+                  autoComplete="current-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
@@ -289,40 +189,33 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute inset-y-0 right-0 flex items-center pr-4 text-muted-foreground hover:text-foreground transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
 
-              <button type="submit" disabled={loading} className="btn-primary w-full py-3.5 mt-2 relative overflow-hidden">
-                {loading ? 'Logging in...' : 'Login'}
+              <button type="submit" disabled={signInMethod !== null} className="btn-primary w-full py-3.5 mt-2 relative overflow-hidden">
+                {signInMethod === 'email' ? 'Logging in?' : 'Log in'}
               </button>
 
               <div className="text-center pt-1">
-                <a href="#" className="text-sm font-medium text-primary hover:text-primary/80 transition-colors">
-                  Forgot Password?
-                </a>
+                <Link href="/contact" className="text-sm font-medium text-primary hover:underline">
+                  Need help signing in?
+                </Link>
               </div>
             </form>
 
             <p className="text-center text-sm text-muted-foreground pt-4">
               Don&apos;t have an account?{' '}
-              <Link href="/signup" className="font-semibold text-primary hover:text-primary/80 transition-colors">
-                Sign up free
-              </Link>
+              <Suspense fallback={<Link href="/signup" className={signupLinkClass}>Sign up free</Link>}>
+                <SignupLink />
+              </Suspense>
             </p>
           </div>
         </motion.div>
 
-        {/* Trust badges */}
-        <div className="absolute bottom-6 right-6 lg:right-10 flex items-center gap-3">
-          {[ShieldCheck, Award, Lock].map((Icon, i) => (
-            <div key={i} className="flex items-center justify-center w-9 h-9 rounded-full bg-white border border-border text-muted-foreground shadow-sm">
-              <Icon size={16} />
-            </div>
-          ))}
-        </div>
       </div>
     </div>
   );

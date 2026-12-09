@@ -19,7 +19,7 @@ if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY.strip():
         gemini_model = genai.GenerativeModel('gemini-3.8-flash')
         logger.info("Gemini 3.8 Flash model loaded for Form 16 AI parsing.")
     except Exception as e:
-        logger.warning(f"Could not initialize Gemini model for Form 16: {e}")
+        logger.warning("Could not initialize Gemini model for Form 16 (%s).", type(e).__name__)
         gemini_model = None
 
 
@@ -37,13 +37,13 @@ def extract_raw_text_from_pdf(pdf_path: str) -> Tuple[str, Optional[str]]:
         if text and len(text.strip()) > 50:
             return text.strip(), None
     except (PDFPasswordIncorrect, PDFEncryptionError):
-        logger.warning(f"PDF {pdf_path} is password protected.")
+        logger.warning("Uploaded Form 16 PDF is password protected.")
         return "", "password_protected"
     except Exception as e:
         err_msg = str(e).lower()
         if "password" in err_msg or "encrypt" in err_msg:
             return "", "password_protected"
-        logger.warning(f"pdfminer extraction failed ({e}), trying pdfplumber fallback.")
+        logger.warning("pdfminer extraction failed (%s), trying pdfplumber fallback.", type(e).__name__)
 
     # 2. Secondary fallback: pdfplumber
     try:
@@ -60,7 +60,7 @@ def extract_raw_text_from_pdf(pdf_path: str) -> Tuple[str, Optional[str]]:
         err_msg = str(e).lower()
         if "password" in err_msg or "encrypt" in err_msg:
             return "", "password_protected"
-        logger.warning(f"pdfplumber extraction failed: {e}")
+        logger.warning("pdfplumber extraction failed (%s).", type(e).__name__)
 
     return text.strip(), None
 
@@ -232,7 +232,7 @@ def extract_form16_with_gemini(text: str, pdf_path: Optional[str] = None) -> Dic
         ai_data = json.loads(result_text)
         return ai_data
     except Exception as e:
-        logger.warning(f"Gemini Form 16 extraction failed: {e}")
+        logger.warning("Gemini Form 16 extraction failed (%s).", type(e).__name__)
         return {}
 
 
@@ -263,7 +263,7 @@ def extract_form16_data(pdf_path: str) -> Dict[str, Any]:
     # If we found Gross Salary (> ₹50,000) and PAN, we have high confidence!
     has_high_confidence = (data["gross_salary"] > 50000.0) and bool(data["pan"])
     if has_high_confidence:
-        logger.info(f"Form 16 parsed instantly via high-precision engine in < 100ms. (Salary: {data['gross_salary']}, PAN: {data['pan']})")
+        logger.info("Extracted salary and employee PAN from Form 16.")
         return data
 
     # Stage 4: AI Assist (only when regex missed key data or scanned document)

@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Logo } from '@/components/Logo';
+import { DashboardNameContext } from '@/lib/dashboard-profile';
+import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
 import { cn } from '@/lib/utils';
 
 const navItems = [
@@ -64,52 +66,45 @@ export default function DashboardLayout({
   const pageKey = pathname.split('/').pop() || 'dashboard';
 
   const [userName, setUserName] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
-  const [userInitials, setUserInitials] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('verified_name');
-      if (stored) return stored.substring(0, 2).toUpperCase();
-    }
-    return 'TP';
-  });
+  const userInitials = userName === 'Taxpayer' ? 'TP' : userName.substring(0, 2).toUpperCase();
   const [userPan, setUserPan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') || '' : ''));
   const [filingDropdownOpen, setFilingDropdownOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   useEffect(() => {
+    const token = localStorage.getItem('access_token');
+    const redirectToLogin = () => router.push(`/login?redirect=${encodeURIComponent(pathname)}`);
+    if (!token) {
+      redirectToLogin();
+      return;
+    }
+
+    const controller = new AbortController();
 
     const fetchProfile = async () => {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
-      if (!token) {
-        const dest = encodeURIComponent(pathname || '/dashboard');
-        router.push(`/login?redirect=${dest}`);
-        return;
-      }
-
       try {
         const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
         const res = await fetch(`${API_URL}/api/auth/me`, {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
         });
         if (res.ok) {
           const data = await res.json();
-          const name = data.full_name || data.email.split('@')[0];
-          setUserName(name);
-          setUserInitials(name.substring(0, 2).toUpperCase());
+          if (controller.signal.aborted || localStorage.getItem('access_token') !== token) return;
+          setUserName(data.full_name || data.email.split('@')[0]);
+          if (data.full_name) localStorage.setItem('verified_name', data.full_name);
+          localStorage.setItem('user_email', data.email);
           if (data.pan) setUserPan(data.pan);
-        } else if (res.status === 401) {
-          // Token is definitely invalid or expired
+        } else if (res.status === 401 && !controller.signal.aborted && localStorage.getItem('access_token') === token) {
           localStorage.removeItem('access_token');
-          const dest = encodeURIComponent(pathname || '/dashboard');
-          router.push(`/login?redirect=${dest}`);
+          redirectToLogin();
         }
       } catch (err) {
-        // Transient network error or backend wake-up latency — do NOT evict token
-        console.warn('Profile fetch delayed (backend may be warming up):', err);
+        if (!controller.signal.aborted) console.warn('Could not load dashboard profile:', err);
       }
     };
-    fetchProfile();
+    void fetchProfile();
+    return () => controller.abort();
   }, [pathname, router]);
 
   const handleLogout = () => {
@@ -176,12 +171,12 @@ export default function DashboardLayout({
 
         <div className="p-4 border-t border-border">
           <div onClick={handleLogout} className="flex items-center gap-3 p-3 rounded-xl bg-muted/60 hover:bg-muted transition-colors cursor-pointer group">
-            <div className="h-9 w-9 rounded-full bg-gradient-to-br from-primary to-[hsl(260,80%,58%)] flex items-center justify-center text-xs font-bold text-white shadow-md shadow-primary/25">
+            <div className="h-9 w-9 rounded-full bg-gradient-to-br from-primary to-brand-blue flex items-center justify-center text-xs font-bold text-white shadow-md shadow-primary/25">
               {userInitials}
             </div>
             <div className="flex flex-col flex-1 min-w-0">
               <span className="text-sm font-semibold text-foreground truncate">{userName}</span>
-              <span className="text-xs text-muted-foreground">Pro Plan • AY 2025-26</span>
+              <span className="text-xs text-muted-foreground">AY {CURRENT_ASSESSMENT_YEAR}</span>
             </div>
             <LogOut className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
@@ -246,7 +241,7 @@ export default function DashboardLayout({
                             PAN: <span className="font-mono font-medium text-slate-700">{userPan || 'Not Available'}</span>
                           </div>
                           <div className="text-[11px] text-indigo-600 font-medium mt-1">
-                            Assessment Year: 2025 - 2026
+                            Assessment Year {CURRENT_ASSESSMENT_YEAR}
                           </div>
                         </div>
                         <div className="h-5 w-5 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
@@ -287,7 +282,7 @@ export default function DashboardLayout({
             {/* AI Tax Assistant Pill / Button */}
             <Link 
               href="/chat" 
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200/70 hover:border-indigo-300 text-indigo-700 transition-all text-xs font-semibold shadow-xs hover:shadow-sm"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 to-orange-50 border border-indigo-200/70 hover:border-indigo-300 text-indigo-700 transition-all text-xs font-semibold shadow-xs hover:shadow-sm"
               title="Ask AI Tax Assistant"
             >
               <Sparkles className="h-4 w-4 text-amber-500 shrink-0" />
@@ -431,7 +426,9 @@ export default function DashboardLayout({
             transition={{ duration: 0.35 }}
             className="max-w-7xl mx-auto"
           >
-            {children}
+            <DashboardNameContext.Provider value={userName}>
+              {children}
+            </DashboardNameContext.Provider>
           </motion.div>
         </main>
       </div>

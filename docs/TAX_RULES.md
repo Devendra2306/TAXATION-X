@@ -1,6 +1,6 @@
 # Statutory Tax Rules Reference: FY 2025-26 (AY 2026-27) & FY 2024-25 (AY 2025-26)
 
-This document specifies the official statutory provisions, slab rates, deductions, rebates, and scope limitations implemented in the **TAXATION-X / NexTax Tax Engine**.
+This document specifies the official statutory provisions, slab rates, deductions, rebates, and scope limitations implemented in the **TAXVA Tax Engine**.
 
 ---
 
@@ -10,7 +10,7 @@ This document specifies the official statutory provisions, slab rates, deduction
    - Tax Rates and Slab Charts: [https://incometaxindia.gov.in/Pages/charts-and-tables.aspx](https://incometaxindia.gov.in/Pages/charts-and-tables.aspx)
    - CBDT Circulars and Notifications: [https://incometaxindia.gov.in/Pages/communications/circulars.aspx](https://incometaxindia.gov.in/Pages/communications/circulars.aspx)
 2. **Finance Acts:**
-   - **Finance Act 2025 / Budget 2025:** Enacted revised Section 115BAC slabs (0-4L, 4-8L, etc.), raised Standard Deduction to ₹75,000, and expanded Section 87A rebate to ₹60,000 for AY 2026-27.
+   - **Finance Act 2025 / Budget 2025:** Enacted revised Section 115BAC slabs (0-4L, 4-8L, etc.) and expanded the Section 87A rebate to ₹60,000 for AY 2026-27.
    - **Finance (No. 2) Act 2024:** Enacted AY 2025-26 provisions (Standard Deduction of ₹75,000 under New Regime, Section 87A rebate up to ₹25,000).
    - **Income-tax Act, 1961:** First Schedule Part I (Old Regime Slabs), Section 16(ia) (Standard Deduction), Section 87A (Rebate), Section 80C (Investment Deductions), Section 24(b) (Home Loan Interest).
 
@@ -35,8 +35,8 @@ This document specifies the official statutory provisions, slab rates, deduction
 - **Section 87A Marginal Relief:**
   - For resident individuals whose taxable income slightly exceeds ₹12,00,000:
     $$\text{Tax Liability} \le \text{Taxable Income} - ₹12,00,000$$
-  - Example: Taxable income ₹12,10,000 has slab tax of ₹61,000. Marginal relief caps tax at excess income (₹10,000) + 4% cess = ₹10,400.
-- **Health & Education Cess:** 4% on tax liability after rebate and marginal relief.
+  - Example: Taxable income ₹12,10,000 has slab tax of ₹61,500. Marginal relief caps tax at the excess income (₹10,000), giving ₹10,400 after cess.
+- **Health & Education Cess:** 4% on tax after relief and applicable surcharge.
 
 ### B. Old Tax Regime (Optional)
 - **Standard Deduction (Salaried u/s 16(ia)):** Flat ₹50,000.
@@ -50,7 +50,7 @@ This document specifies the official statutory provisions, slab rates, deduction
 - **Section 87A Rebate:**
   - Applicable to resident individuals with taxable income up to ₹5,00,000.
   - Maximum rebate: **₹12,500** (covers full slab tax up to ₹5L).
-- **Health & Education Cess:** 4% on tax liability after rebate.
+- **Health & Education Cess:** 4% on tax after rebate and applicable surcharge.
 
 ---
 
@@ -81,13 +81,13 @@ To prevent erroneous returns, the platform enforces clear eligibility boundaries
 1. **Senior Citizens (Age 60 to 79) and Super Senior Citizens (Age 80+) in Old Regime:**
    - Under the Old Regime, the basic exemption limit for senior citizens is ₹3,00,000 (senior) and ₹5,00,000 (super senior).
    - Under the New Regime, slab rates are identical for all age groups.
-   - *Current Platform Scope:* Computations apply standard Individual slabs (age < 60). Senior citizen differentiated slabs under Old Regime are not modelled; users are advised to file under New Regime or consult a CA for Old Regime senior-citizen computations.
+   - The public income calculator accepts an age group. Estimates based on a saved profile still use the under-60 brackets because profiles have no age field.
 2. **Total Income Exceeding ₹50 Lakhs (Surcharge & Form Eligibility):**
    - Under CBDT rules, **Form ITR-1 (Sahaj) is strictly prohibited for taxpayers with total income exceeding ₹50,00,000**.
-   - Taxpayers with income > ₹50L are subject to surcharge under Chapter II (10% for 50L-1Cr, 15% for 1Cr-2Cr, 25% for 2Cr+).
+   - For ordinary slab-rate income, surcharge starts above ₹50 lakh. The successive rates are 10%, 15%, and 25% at ₹50 lakh, ₹1 crore, and ₹2 crore. The old regime adds a 37% bracket above ₹5 crore. The engine applies marginal relief at each threshold before adding cess. Separate surcharge caps for special categories of income are outside this estimate. [Income Tax Department surcharge and marginal relief](https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1)
    - *Enforced Block:* The filing service (`backend/app/routers/itr.py` and `eri_service.py`) checks `total_income > 5000000` and halts filing with HTTP 422:
      > *"ITR-1 is not applicable: Total income exceeds the ₹50 Lakh threshold for ITR-1 (Sahaj). Please file using Form ITR-2."*
-   - The tax calculator flags `itr1_eligible: false` and `surcharge_applicable: true` with guidance to file ITR-2/ITR-3.
+   - The estimate reports surcharge and surcharge marginal relief separately. The filing workflow uses a conservative gross-income check for its supported ITR-1 scope.
 3. **Business & Professional Income:**
    - Section 44AD / 44ADA / 44AE requires Form ITR-4 (Sugam).
 4. **Capital Gains & Foreign Assets:**

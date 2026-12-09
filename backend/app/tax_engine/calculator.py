@@ -3,8 +3,27 @@ Tax Calculator Engine for Indian Income Tax.
 Provides unified calculation for Old Regime and New Regime with Assessment Year support.
 """
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Literal
 from .slabs import get_tax_rules, calculate_tax_from_slabs, DEFAULT_ASSESSMENT_YEAR
+
+AgeGroup = Literal["below60", "senior", "super"]
+NEW_SURCHARGE_BANDS = ((5_000_000, 0.10), (10_000_000, 0.15), (20_000_000, 0.25))
+OLD_SURCHARGE_BANDS = (*NEW_SURCHARGE_BANDS, (50_000_000, 0.37))
+
+
+def surcharge_on_ordinary_income(taxable_income, tax, slabs, bands):
+    """Apply the current band and cap the jump at its lower boundary."""
+    previous_rate = 0.0
+    surcharge = relief = 0.0
+    for threshold, rate in bands:
+        if taxable_income <= threshold:
+            break
+        boundary_tax = calculate_tax_from_slabs(threshold, slabs) * (1 + previous_rate)
+        previous_rate = rate
+        nominal_surcharge = tax * rate
+        relief = min(nominal_surcharge, max(0.0, tax + nominal_surcharge - boundary_tax - (taxable_income - threshold)))
+        surcharge = nominal_surcharge - relief
+    return surcharge, relief
 
 
 def calculate_old_regime(
@@ -12,7 +31,11 @@ def calculate_old_regime(
     d80c: float = 0.0,
     home_loan_interest: float = 0.0,
     other_income: float = 0.0,
-    assessment_year: str = DEFAULT_ASSESSMENT_YEAR
+    assessment_year: str = DEFAULT_ASSESSMENT_YEAR,
+    *,
+    age_group: AgeGroup = "below60",
+    salary_exemptions: float = 0.0,
+    additional_deductions: float = 0.0,
 ) -> Dict[str, Any]:
     """
     Computes tax under the Old Tax Regime for a given Assessment Year.
@@ -20,15 +43,20 @@ def calculate_old_regime(
     rules = get_tax_rules(assessment_year)["old_regime"]
     cess_rate = get_tax_rules(assessment_year)["cess_rate"]
 
-    standard_deduction = float(rules.get("standard_deduction", 50000.0))
+    salary_exemptions = min(max(0.0, gross_salary), salary_exemptions)
+    standard_deduction = min(max(0.0, gross_salary - salary_exemptions), rules["standard_deduction"])
     capped_80c = min(float(d80c), float(rules.get("max_80c", 150000.0)))
     capped_home_loan = min(float(home_loan_interest), float(rules.get("max_home_loan", 200000.0)))
 
-    total_deductions = standard_deduction + capped_80c + capped_home_loan
+    total_deductions = standard_deduction + capped_80c + capped_home_loan + salary_exemptions + additional_deductions
     gross_total_income = float(gross_salary) + float(other_income)
     taxable_income = max(0.0, gross_total_income - total_deductions)
 
-    slab_tax = calculate_tax_from_slabs(taxable_income, rules["slabs"])
+    slabs = rules["slabs"]
+    if age_group != "below60":
+        limit = 300_000 if age_group == "senior" else 500_000
+        slabs = [{"limit": limit, "rate": 0.0}, *slabs[1:]]
+    slab_tax = calculate_tax_from_slabs(taxable_income, slabs)
 
     # Section 87A Rebate for Old Regime
     rebate_limit = float(rules.get("rebate_limit", 500000.0))
@@ -42,8 +70,9 @@ def calculate_old_regime(
     marginal_relief = 0.0
     tax_liability = tax_after_rebate
 
-    cess = tax_liability * cess_rate
-    total_tax = tax_liability + cess
+    surcharge, surcharge_relief = surcharge_on_ordinary_income(taxable_income, tax_liability, slabs, OLD_SURCHARGE_BANDS)
+    cess = (tax_liability + surcharge) * cess_rate
+    total_tax = tax_liability + surcharge + cess
 
     itr1_eligible = gross_total_income <= 5000000.0
     surcharge_applicable = taxable_income > 5000000.0
@@ -53,7 +82,7 @@ def calculate_old_regime(
             f"Gross income (₹{gross_total_income:,.0f}) exceeds ₹50 Lakh statutory limit for ITR-1 (Sahaj). File ITR-2 or ITR-3."
         )
     if surcharge_applicable:
-        warnings.append("Taxable income exceeds ₹50 Lakhs. Surcharge under Chapter II is applicable.")
+        warnings.append("Surcharge is estimated for income taxed at ordinary slab rates.")
 
     return {
         "gross_income": gross_total_income,
@@ -66,6 +95,8 @@ def calculate_old_regime(
         "rebate_87a": rebate_87a,
         "marginal_relief": marginal_relief,
         "tax_liability": tax_liability,
+        "surcharge": surcharge,
+        "surcharge_marginal_relief": surcharge_relief,
         "cess": cess,
         "total_tax": total_tax,
         "assessment_year": assessment_year,
@@ -88,7 +119,7 @@ def calculate_new_regime(
     rules = get_tax_rules(assessment_year)["new_regime"]
     cess_rate = get_tax_rules(assessment_year)["cess_rate"]
 
-    standard_deduction = float(rules.get("standard_deduction", 75000.0))
+    standard_deduction = min(max(0.0, gross_salary), rules["standard_deduction"])
     gross_total_income = float(gross_salary) + float(other_income)
     taxable_income = max(0.0, gross_total_income - standard_deduction)
 
@@ -118,8 +149,11 @@ def calculate_new_regime(
                 marginal_relief = slab_tax - excess_income
                 tax_liability = excess_income
 
-    cess = tax_liability * cess_rate
-    total_tax = tax_liability + cess
+    surcharge, surcharge_relief = surcharge_on_ordinary_income(
+        taxable_income, tax_liability, rules["slabs"], NEW_SURCHARGE_BANDS,
+    )
+    cess = (tax_liability + surcharge) * cess_rate
+    total_tax = tax_liability + surcharge + cess
 
     itr1_eligible = gross_total_income <= 5000000.0
     surcharge_applicable = taxable_income > 5000000.0
@@ -129,7 +163,7 @@ def calculate_new_regime(
             f"Gross income (₹{gross_total_income:,.0f}) exceeds ₹50 Lakh statutory limit for ITR-1 (Sahaj). File ITR-2 or ITR-3."
         )
     if surcharge_applicable:
-        warnings.append("Taxable income exceeds ₹50 Lakhs. Surcharge under Chapter II is applicable.")
+        warnings.append("Surcharge is estimated for income taxed at ordinary slab rates.")
 
     return {
         "gross_income": gross_total_income,
@@ -140,6 +174,8 @@ def calculate_new_regime(
         "rebate_87a": rebate_87a,
         "marginal_relief": marginal_relief,
         "tax_liability": tax_liability,
+        "surcharge": surcharge,
+        "surcharge_marginal_relief": surcharge_relief,
         "cess": cess,
         "total_tax": total_tax,
         "assessment_year": assessment_year,
@@ -156,7 +192,11 @@ def compute_regimes(
     deductions_80c: float = 0.0,
     home_loan_interest: float = 0.0,
     tds_deducted: float = 0.0,
-    assessment_year: str = DEFAULT_ASSESSMENT_YEAR
+    assessment_year: str = DEFAULT_ASSESSMENT_YEAR,
+    *,
+    age_group: AgeGroup = "below60",
+    salary_exemptions: float = 0.0,
+    additional_deductions: float = 0.0,
 ) -> Dict[str, Any]:
     """
     Computes tax under both Old and New regimes and provides regime comparison and recommendation.
@@ -166,7 +206,10 @@ def compute_regimes(
         d80c=deductions_80c,
         home_loan_interest=home_loan_interest,
         other_income=other_income,
-        assessment_year=assessment_year
+        assessment_year=assessment_year,
+        age_group=age_group,
+        salary_exemptions=salary_exemptions,
+        additional_deductions=additional_deductions,
     )
 
     new_res = calculate_new_regime(

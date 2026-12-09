@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.database import get_db
 from app.models.user import User
+from app.models.form16_import import Form16Import
 from app.models.tax_profile import TaxProfile
 from app.models.tax_computation import TaxComputation
 from app.routers.auth import get_current_user
@@ -65,6 +66,11 @@ def compute_taxes(
     profile = db.query(TaxProfile).filter(TaxProfile.user_id == current_user.id).first()
     if not profile:
         raise HTTPException(status_code=404, detail="Tax profile not found. Please review data first.")
+    form16_import = db.get(Form16Import, current_user.id)
+    if form16_import and form16_import.assessment_year != validated_ay:
+        raise HTTPException(status_code=422, detail=f"Your imported Form 16s are for AY {form16_import.assessment_year}. Choose the matching assessment year.")
+    if profile.capital_gains:
+        raise HTTPException(status_code=422, detail="This estimate does not cover capital gains or losses. Review investment filing options.")
 
     # Calculate using unified tax engine
     try:
@@ -90,6 +96,7 @@ def compute_taxes(
             TaxComputation.user_id == current_user.id,
             TaxComputation.assessment_year == validated_ay
         )
+        .order_by(TaxComputation.id.desc())
         .first()
     )
     if not computation:

@@ -19,6 +19,7 @@ from app.services import eri_service
 from app.routers.auth import get_current_user
 from app.models.user import User
 from app.models.filing import Filing, FilingStatus
+from app.models.form16_import import Form16Import
 from app.database import get_db
 from app.main_limiter import limiter
 from app.core.assessment_year import validate_assessment_year, current_assessment_year
@@ -161,7 +162,10 @@ async def fetch_prefill(request: OTPVerify, current_user: User = Depends(get_cur
     profile.other_income = (data.get("interest_income", 0) or 0) + (data.get("dividend_income", 0) or 0)
     profile.pan = data.get("pan", "")
     profile.employer_name = data.get("employer_name", "")
-    
+    form16_import = db.get(Form16Import, current_user.id)
+    if form16_import:
+        db.delete(form16_import)
+
     db.commit()
     log_sandbox_usage(db, "/tax/itr/prefill", 200, data.get("simulated", False), current_user.id)
     
@@ -222,7 +226,8 @@ async def get_filing_status(
         date_of_filing=filing.submitted_at.strftime("%Y-%m-%d %H:%M:%S") if filing.submitted_at else None,
         submitted_at=filing.submitted_at.isoformat() if filing.submitted_at else None,
         verification_deadline=deadline_str,
-        failure_reason=filing.failure_reason
+        failure_reason=filing.failure_reason,
+        simulated=(filing.ack_number or "").startswith("ACK_DEMO_"),
     )
 
 
@@ -235,8 +240,9 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
     to everify_pending upon successful upstream response.
     """
     import httpx
-    from app.routers.profile import export_itr_json
+    from app.routers.profile import build_itr_json
     from app.models.tax_profile import TaxProfile
+    from app.services.filing_payment import require_filing_payment
 
     user_lock = get_filing_lock(current_user.id, request.assessment_year)
     with user_lock:
@@ -250,12 +256,13 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
             .filter(Filing.user_id == current_user.id, Filing.assessment_year == request.assessment_year)
             .first()
         )
-        if not filing:
+        new_filing = filing is None
+        if new_filing:
+            require_filing_payment(db, current_user.id, request.assessment_year)
             try:
                 filing = Filing(
                     user_id=current_user.id,
                     assessment_year=request.assessment_year,
-                    tax_computation_id=request.tax_computation_id,
                     status=FilingStatus.DRAFT.value
                 )
                 db.add(filing)
@@ -291,7 +298,7 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
                 "message": f"ITR already submitted. Current status: {filing.status}",
                 "ack_number": filing.ack_number,
                 "filing_status": filing.status,
-                "simulated": False
+                "simulated": (filing.ack_number or "").startswith("ACK_DEMO_")
             }
 
         # 3. Timeout / in-flight protection: if status is SUBMITTING, check upstream before retrying!
@@ -330,12 +337,15 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
                 detail=f"Filing cannot be submitted in '{filing.status}' status."
             )
 
+        if not new_filing:
+            require_filing_payment(db, current_user.id, request.assessment_year)
+
         # 5. Check ITR-1 statutory eligibility before proceeding
         total_income = float(profile.gross_salary or 0) + float(profile.other_income or 0) + float(profile.capital_gains or 0)
-        if (profile.capital_gains or 0) > 0:
+        if profile.capital_gains:
             raise HTTPException(
                 status_code=422,
-                detail="ITR-1 is not applicable: Capital gains detected. Assessee must file using ITR-2."
+                detail="This filing flow does not cover capital gains or losses."
             )
         if total_income > 5000000:
             raise HTTPException(
@@ -344,7 +354,7 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
             )
 
         # 6. Generate and validate the official ITR schema JSON payload with assessment_year
-        itr_json_payload = export_itr_json(assessment_year=request.assessment_year, db=db, current_user=current_user)
+        itr_json_payload = build_itr_json(request.assessment_year, db, current_user)
         try:
             validation_errors = eri_service.validate_itr1_schema(itr_json_payload, expected_ay=request.assessment_year)
         except FileNotFoundError as e:
@@ -357,8 +367,6 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
             )
 
         filing.set_itr_data(itr_json_payload)
-        if request.tax_computation_id:
-            filing.tax_computation_id = request.tax_computation_id
 
         # 7. Transition to SUBMITTING before invoking external Sandbox network call
         filing.status = FilingStatus.SUBMITTING.value
@@ -455,7 +463,7 @@ async def everify_tax_return(
             "message": "ITR is already e-verified.",
             "ack_number": filing.ack_number,
             "filing_status": filing.status,
-            "simulated": False
+            "simulated": (filing.ack_number or "").startswith("ACK_DEMO_")
         }
 
     # Must be in everify_pending or submitted status
@@ -465,12 +473,16 @@ async def everify_tax_return(
             detail=f"Filing in '{filing.status}' status cannot be e-verified. Submit return first."
         )
 
-    ack_num = request.acknowledgement_number or filing.ack_number
+    ack_num = filing.ack_number
     if not ack_num:
         raise HTTPException(status_code=400, detail="Acknowledgement number is missing from filing record.")
+    if request.acknowledgement_number and request.acknowledgement_number != ack_num:
+        raise HTTPException(status_code=400, detail="Acknowledgement number does not match this return.")
 
     try:
         result = await eri_service.everify_itr(pan, ack_num, request.otp)
+        if result.get("simulated") and not ack_num.startswith("ACK_DEMO_"):
+            raise HTTPException(status_code=503, detail="Live e-verification is unavailable. Your return is still pending verification.")
         filing.status = FilingStatus.VERIFIED.value
         filing.failure_reason = None
         db.commit()

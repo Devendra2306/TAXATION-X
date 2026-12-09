@@ -29,7 +29,7 @@ def db_session():
 
 
 @pytest.fixture
-def sample_user(db_session):
+def sample_user(db_session, record_payment):
     user = User(
         email="devendra@ofstax.in",
         full_name="Devendra Diwakar",
@@ -60,6 +60,7 @@ def sample_user(db_session):
     )
     db_session.add(computation)
     db_session.commit()
+    record_payment(db_session, user.id, "2025-26")
     return user
 
 
@@ -121,6 +122,37 @@ async def test_everify_success_moves_to_verified(db_session, sample_user):
         db_session.refresh(filing)
         assert filing.status == FilingStatus.VERIFIED.value
         assert filing.failure_reason is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("ack_number", "expected_status"), [
+    ("ACK_DEMO_987654321", FilingStatus.VERIFIED.value),
+    ("ACK_TEST_EVERIFY_999", FilingStatus.EVERIFY_PENDING.value),
+])
+async def test_simulated_verification_only_completes_demo_returns(db_session, sample_user, ack_number, expected_status):
+    filing = Filing(
+        user_id=sample_user.id,
+        assessment_year="2025-26",
+        status=FilingStatus.EVERIFY_PENDING.value,
+        ack_number=ack_number,
+    )
+    db_session.add(filing)
+    db_session.commit()
+    request = EVerifyRequest(otp="123456", assessment_year=filing.assessment_year)
+    is_demo = ack_number.startswith("ACK_DEMO_")
+
+    with patch("app.services.eri_service.everify_itr", new_callable=AsyncMock) as provider:
+        provider.return_value = {"status": "SUCCESS", "simulated": True}
+        if is_demo:
+            await everify_tax_return(request, sample_user, db_session)
+        else:
+            with pytest.raises(HTTPException) as exc:
+                await everify_tax_return(request, sample_user, db_session)
+            assert exc.value.status_code == 503
+
+    result = await get_filing_status(filing.assessment_year, sample_user, db_session)
+    assert result.status == expected_status
+    assert result.simulated is is_demo
 
 
 @pytest.mark.asyncio

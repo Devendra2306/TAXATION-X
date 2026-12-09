@@ -3,40 +3,67 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
-  CheckCircle2,
-  Edit2,
   ArrowRight,
   User,
   Briefcase,
   Receipt,
   FileText,
-  Lock,
   Award,
-  ShieldCheck,
-  TrendingUp,
-  Sparkles,
-  Info,
   X,
   ChevronDown,
   ChevronRight,
-  Building,
   Check,
   HelpCircle,
   MessageSquare,
   Headphones,
   Video,
-  DollarSign,
   Download,
-  AlertCircle,
   Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { initiatePayUCheckout } from '@/lib/payu';
+import { formatPrice, initiatePayUCheckout, usePaymentPlans } from '@/lib/payu';
+import { hasCapitalGainsOrLosses, investmentQuoteHref } from '@/lib/filing-price';
+import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
+import { useTaxEstimate } from '@/lib/tax-estimate';
+import { BRAND_NAME } from '@/lib/brand';
+
+type Form16Employer = {
+  filename: string;
+  employer_name: string;
+  gross_salary: number;
+  tds_deducted: number;
+};
+
+const formatImportedAmount = (amount: number) => `₹ ${amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export default function TaxSummaryReviewPage() {
+  const { result, error: estimateError, refresh } = useTaxEstimate();
+  const { plans, error: priceError } = usePaymentPlans();
+  const [guidancePaymentConfirmed, setGuidancePaymentConfirmed] = useState(false);
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const txnid = query.get('txnid');
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+    if (query.get('payment') !== 'success' || !txnid || !token) return;
+
+    const controller = new AbortController();
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    fetch(`${apiUrl}/api/payment/status/${encodeURIComponent(txnid)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payment) => {
+        if (!controller.signal.aborted && payment?.status === 'success' && payment.plan_id === 'guidance_call') {
+          setGuidancePaymentConfirmed(true);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   // User & Tax Profile State
-  const [userName, setUserName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
-  const [isSimulated, setIsSimulated] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('is_simulated_filing') === 'true' : false));
+  const [userName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
   const [profileData, setProfileData] = useState(() => {
     let initial = {
       gross_salary: 0,
@@ -60,6 +87,9 @@ export default function TaxSummaryReviewPage() {
             gross_salary: Number(parsed.gross_salary || initial.gross_salary),
             deductions_80c: Number(parsed.deductions_80c ?? initial.deductions_80c),
             tds_deducted: Number(parsed.tds_deducted ?? initial.tds_deducted),
+            capital_gains: Number(parsed.capital_gains ?? initial.capital_gains),
+            other_income: Number(parsed.other_income ?? initial.other_income),
+            home_loan_interest: Number(parsed.home_loan_interest ?? initial.home_loan_interest),
             employer_name: parsed.employer_name || initial.employer_name,
             pan: parsed.pan || initial.pan
           };
@@ -70,6 +100,7 @@ export default function TaxSummaryReviewPage() {
   });
 
   const [selectedRegime, setSelectedRegime] = useState<'new' | 'old'>('new');
+  const [form16Employers, setForm16Employers] = useState<Form16Employer[]>([]);
   const [itrType, setItrType] = useState('ITR 1');
 
   // Accordion toggle states
@@ -83,6 +114,7 @@ export default function TaxSummaryReviewPage() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editForm, setEditForm] = useState({ ...profileData });
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [expertModalOpen, setExpertModalOpen] = useState(false);
   const [liveCallModalOpen, setLiveCallModalOpen] = useState(false);
   const [supportModalOpen, setSupportModalOpen] = useState(false);
@@ -97,8 +129,7 @@ export default function TaxSummaryReviewPage() {
     setExpertPaymentError('');
     try {
       await initiatePayUCheckout({
-        amount: 4718,
-        productinfo: 'Expert Tax Filing Assistance',
+        planId: 'expert',
         firstname: userName.split(' ')[0] || 'Taxpayer',
       });
     } catch (err) {
@@ -112,8 +143,7 @@ export default function TaxSummaryReviewPage() {
     setLiveCallPaymentError('');
     try {
       await initiatePayUCheckout({
-        amount: 236,
-        productinfo: 'Live Filing Guidance Call (30 min)',
+        planId: 'guidance_call',
         firstname: userName.split(' ')[0] || 'Taxpayer',
       });
     } catch (err) {
@@ -134,20 +164,21 @@ export default function TaxSummaryReviewPage() {
           .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
             if (data) {
+              setForm16Employers(data.form16_employers ?? []);
               setProfileData((prev) => {
                 const merged = {
                   ...prev,
-                  gross_salary: Number(data.gross_salary || prev.gross_salary),
+                  gross_salary: Number(data.gross_salary ?? prev.gross_salary),
                   deductions_80c: Number(data.deductions_80c ?? prev.deductions_80c),
                   tds_deducted: Number(data.tds_deducted ?? prev.tds_deducted),
-                  home_loan_interest: Number(data.home_loan_interest || 0),
-                  capital_gains: Number(data.capital_gains || 0),
-                  other_income: Number(data.other_income || 448),
+                  home_loan_interest: Number(data.home_loan_interest ?? prev.home_loan_interest),
+                  capital_gains: Number(data.capital_gains ?? prev.capital_gains),
+                  other_income: Number(data.other_income ?? prev.other_income),
                   employer_name: data.employer_name || prev.employer_name,
                   pan: data.pan || prev.pan
                 };
                 setEditForm(merged);
-                if (merged.capital_gains > 0) {
+                if (hasCapitalGainsOrLosses(merged.capital_gains)) {
                   setItrType('ITR 2');
                 }
                 return merged;
@@ -159,76 +190,22 @@ export default function TaxSummaryReviewPage() {
     }
   }, []);
 
-  // Compute Taxes
-  const gross = Number(profileData.gross_salary || 0) + Number(profileData.other_income || 0);
-  const d80c = Math.min(Number(profileData.deductions_80c || 0), 150000);
-  const homeLoan = Math.min(Number(profileData.home_loan_interest || 0), 200000);
-  const tds = Number(profileData.tds_deducted || 0);
-
-  // Old Regime Tax
-  const stdDedOld = 50000;
-  const totalDedOld = stdDedOld + d80c + homeLoan;
-  const taxableOld = Math.max(0, gross - totalDedOld);
-  let taxOld = 0;
-  if (taxableOld <= 500000) {
-    taxOld = 0;
-  } else {
-    let rem = taxableOld;
-    if (rem > 1000000) {
-      taxOld += (rem - 1000000) * 0.3;
-      rem = 1000000;
-    }
-    if (rem > 500000) {
-      taxOld += (rem - 500000) * 0.2;
-      rem = 500000;
-    }
-    if (rem > 250000) {
-      taxOld += (rem - 250000) * 0.05;
-    }
-    taxOld = taxOld * 1.04;
-  }
-
-  // New Regime Tax (AY 2025-26)
-  const stdDedNew = 75000;
-  const taxableNew = Math.max(0, gross - stdDedNew);
-  let taxNew = 0;
-  if (taxableNew <= 700000) {
-    taxNew = 0;
-  } else {
-    let rem = taxableNew;
-    if (rem > 1500000) {
-      taxNew += (rem - 1500000) * 0.3;
-      rem = 1500000;
-    }
-    if (rem > 1200000) {
-      taxNew += (rem - 1200000) * 0.2;
-      rem = 1200000;
-    }
-    if (rem > 1000000) {
-      taxNew += (rem - 1000000) * 0.15;
-      rem = 1000000;
-    }
-    if (rem > 700000) {
-      taxNew += (rem - 700000) * 0.1;
-      rem = 700000;
-    }
-    if (rem > 300000) {
-      taxNew += (rem - 300000) * 0.05;
-    }
-    taxNew = taxNew * 1.04;
-  }
-
-  const activeTax = Math.round(selectedRegime === 'new' ? taxNew : taxOld);
-  const activeTaxable = Math.round(selectedRegime === 'new' ? taxableNew : taxableOld);
-  const activeSavings = Math.round(Math.abs(taxOld - taxNew));
-  const refund = Math.round(tds - activeTax);
-
-  const fmt = (num: number) => `₹ ${Number(num || 0).toLocaleString('en-IN')}`;
+  const needsInvestmentQuote = hasCapitalGainsOrLosses(profileData.capital_gains);
+  const filingHref = needsInvestmentQuote ? investmentQuoteHref : '/compare';
+  const filingAction = needsInvestmentQuote ? 'View investment quote options' : 'Compare tax regimes';
+  const activeEstimate = selectedRegime === 'new' ? result?.new_regime : result?.old_regime;
+  const gross = activeEstimate?.gross_income ?? profileData.gross_salary + profileData.other_income;
+  const tds = result
+    ? result.recommendation.refund + result.recommendation.best_tax
+    : profileData.tds_deducted;
+  const refund = activeEstimate ? Math.round(tds - activeEstimate.total_tax) : undefined;
+  const fmt = (amount: number | undefined) => amount === undefined ? '—' : `₹ ${Math.round(amount).toLocaleString('en-IN')}`;
 
   // Save changes from Edit Modal
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
+    setSaveError('');
 
     const updated = {
       ...profileData,
@@ -240,24 +217,28 @@ export default function TaxSummaryReviewPage() {
       employer_name: editForm.employer_name || profileData.employer_name
     };
 
-    setProfileData(updated);
-    localStorage.setItem('parsedTaxData', JSON.stringify(updated));
-
-    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-    if (token) {
+    try {
+      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+      if (!token) throw new Error('Sign in to save your tax details.');
       const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      await fetch(`${API_URL}/api/profile`, {
+      const response = await fetch(`${API_URL}/api/profile`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
         body: JSON.stringify(updated)
-      }).catch(() => {});
+      });
+      if (!response.ok) throw new Error('Could not save your tax details. Please try again.');
+      setProfileData(updated);
+      localStorage.setItem('parsedTaxData', JSON.stringify(updated));
+      refresh();
+      setEditModalOpen(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save your tax details.');
+    } finally {
+      setIsSaving(false);
     }
-
-    setIsSaving(false);
-    setEditModalOpen(false);
   };
 
   return (
@@ -271,10 +252,10 @@ export default function TaxSummaryReviewPage() {
           <div className="text-3xl mt-0.5">🎉</div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              Your ITR filing is almost done!
+              Review your tax details
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              We have auto-filled all your details and saved you time. Review the below summary and finish filing.
+              Check your saved income, deductions, and TDS for AY {CURRENT_ASSESSMENT_YEAR}.
             </p>
           </div>
         </div>
@@ -327,6 +308,34 @@ export default function TaxSummaryReviewPage() {
       {/* ============================================================ */}
       {/* 3. MAIN SUMMARY HERO BOX + RIGHT EXPERT CARDS                */}
       {/* ============================================================ */}
+      {guidancePaymentConfirmed && (
+        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          PayU confirmed your guidance session payment. <Link href="/contact" className="font-semibold underline">Contact support</Link> to arrange your session.
+        </p>
+      )}
+      {form16Employers.length > 0 && (
+        <section aria-labelledby="form16-source-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 id="form16-source-heading" className="font-bold text-slate-900">Form 16 figures by employer</h2>
+          <p className="text-sm text-slate-600">Check each import against your PDFs. Review your annual 80C deductions separately so the same investment is counted once.</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 text-slate-600">
+                <tr><th scope="col" className="py-2 pr-3">Employer</th><th scope="col" className="px-3 text-right">Salary</th><th scope="col" className="pl-3 text-right">TDS</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {form16Employers.map((employer, index) => (
+                  <tr key={index}>
+                    <th scope="row" className="py-2 pr-3 font-medium">{employer.employer_name}<span className="block break-all text-xs font-normal text-slate-500">{employer.filename}</span></th>
+                    <td className="whitespace-nowrap px-3 text-right">{formatImportedAmount(employer.gross_salary)}</td>
+                    <td className="whitespace-nowrap pl-3 text-right">{formatImportedAmount(employer.tds_deducted)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Link href="/upload" className="inline-flex text-sm font-semibold text-indigo-700 hover:underline">Change uploaded Form 16s</Link>
+        </section>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left 8 Cols: Awesome Your Tax Summary is Prepared */}
         <div className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col justify-between">
@@ -334,7 +343,7 @@ export default function TaxSummaryReviewPage() {
           <div className="bg-gradient-to-r from-purple-50 via-indigo-50/50 to-blue-50/40 px-6 py-5 border-b border-indigo-100/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-indigo-950">
-                Awesome, Your tax summary is prepared
+                Tax estimate for AY {CURRENT_ASSESSMENT_YEAR}
               </h2>
               <div className="flex items-center gap-3 text-xs font-semibold text-indigo-700 mt-1">
                 <span className="cursor-pointer hover:underline">Your ITR Type: {itrType} &gt;</span>
@@ -349,15 +358,22 @@ export default function TaxSummaryReviewPage() {
             </div>
 
             <Link
-              href="/select-plan"
+              href={filingHref}
               className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-600/20 transition-all text-center shrink-0"
             >
-              Complete Filing Now
+              {filingAction}
             </Link>
           </div>
 
           {/* Metric Rows */}
           <div className="p-6 sm:p-8 space-y-4">
+            {estimateError ? (
+              <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
+                <p>{estimateError}</p>
+                <button type="button" onClick={refresh} className="mt-2 font-semibold underline">Retry calculation</button>
+              </div>
+            ) : !result && <p role="status" className="text-sm text-slate-600">Calculating your tax estimate…</p>}
+            {result?.warnings.map((warning) => <p key={warning} className="text-sm text-amber-800">{warning}</p>)}
             {/* Gross Income */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs sm:text-sm font-semibold text-slate-700">
@@ -372,8 +388,8 @@ export default function TaxSummaryReviewPage() {
             {/* Tax Savings */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs sm:text-sm font-semibold text-slate-700">
-                <span>Your Tax Savings:</span>
-                <span className="font-mono font-bold text-emerald-600">{fmt(activeSavings)}</span>
+                <span>Difference between regimes:</span>
+                <span className="font-mono font-bold text-emerald-600">{fmt(result?.recommendation.savings)}</span>
               </div>
               <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                 <div className="bg-emerald-500 h-full rounded-full" style={{ width: '45%' }} />
@@ -384,7 +400,7 @@ export default function TaxSummaryReviewPage() {
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs sm:text-sm font-semibold text-slate-700">
                 <span>Taxable Income:</span>
-                <span className="font-mono font-bold text-slate-900">{fmt(activeTaxable)}</span>
+                <span className="font-mono font-bold text-slate-900">{fmt(activeEstimate?.taxable_income)}</span>
               </div>
               <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                 <div className="bg-indigo-500 h-full rounded-full" style={{ width: '65%' }} />
@@ -394,22 +410,22 @@ export default function TaxSummaryReviewPage() {
             {/* Total Tax */}
             <div className="flex justify-between text-xs sm:text-sm font-semibold text-slate-700 pt-1">
               <span>Total Tax:</span>
-              <span className="font-mono font-bold text-slate-900">{fmt(activeTax)}</span>
+              <span className="font-mono font-bold text-slate-900">{fmt(activeEstimate?.total_tax)}</span>
             </div>
 
             {/* Tax Already Paid */}
             <div className="flex justify-between text-xs sm:text-sm font-semibold text-slate-700">
-              <span>Tax Already Paid:</span>
+              <span>TDS:</span>
               <span className="font-mono font-bold text-slate-900">{fmt(tds)}</span>
             </div>
 
             {/* Tax Refund */}
             <div className="flex justify-between text-sm sm:text-base font-extrabold text-slate-900 pt-2 border-t border-slate-100">
-              <span className={refund >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
-                {refund >= 0 ? 'Tax Refund:' : 'Tax Payable:'}
+              <span className={refund === undefined ? 'text-slate-600' : refund >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                {refund === undefined ? 'Estimated refund or balance:' : refund >= 0 ? 'Estimated refund:' : 'Estimated tax still payable:'}
               </span>
-              <span className={`font-mono text-lg ${refund >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                {fmt(Math.abs(refund))}
+              <span className="font-mono text-lg">
+                {fmt(refund === undefined ? undefined : Math.abs(refund))}
               </span>
             </div>
 
@@ -417,7 +433,8 @@ export default function TaxSummaryReviewPage() {
             <div className="pt-2 text-center">
               <button
                 onClick={() => setDetailedModalOpen(true)}
-                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline inline-flex items-center gap-1"
+                disabled={!result}
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline inline-flex items-center gap-1 disabled:opacity-50"
               >
                 View Detailed Calculation &gt;
               </button>
@@ -478,10 +495,10 @@ export default function TaxSummaryReviewPage() {
 
           {/* Big CTA on right column */}
           <Link
-            href="/select-plan"
+            href={filingHref}
             className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold text-sm shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-2 text-center"
           >
-            <span>Complete Filing Now</span>
+            <span>{filingAction}</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -765,16 +782,12 @@ export default function TaxSummaryReviewPage() {
       {/* ============================================================ */}
       <div className="pt-6 border-t border-slate-200 text-[11px] text-slate-400 leading-relaxed space-y-3">
         <p>
-          NexTax (OFS Taxation) is an electronic tax preparation platform integrated with developer API infrastructure. E-filing services and data synchronization are executed via Sandbox.co.in API protocols.
+          Check your income, deductions, and taxes paid before continuing. Filing options depend on provider availability.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
           <div className="flex items-center gap-4 text-slate-500">
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Terms of Use</Link>
-            <span>•</span>
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Privacy Policy</Link>
-          </div>
-          <div className="text-slate-400">
-            ISO 27001 Certified • SSL Certified Site 256-bit encryption
+            <Link href="/trust" className="hover:text-slate-800 transition-colors">Security and privacy</Link>
+            <Link href="/contact" className="hover:text-slate-800 transition-colors">Contact support</Link>
           </div>
         </div>
       </div>
@@ -870,13 +883,14 @@ export default function TaxSummaryReviewPage() {
                   />
                 </div>
 
+                {saveError && <p role="alert" className="text-sm text-rose-700">{saveError}</p>}
                 <div className="pt-4 flex gap-3">
                   <button
                     type="submit"
                     disabled={isSaving}
                     className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-600/20 transition-all text-center"
                   >
-                    {isSaving ? 'Recalculating...' : 'Save & Update Summary'}
+                    {isSaving ? 'Saving…' : 'Save & Update Summary'}
                   </button>
                   <button
                     type="button"
@@ -894,7 +908,7 @@ export default function TaxSummaryReviewPage() {
 
       {/* Detailed Calculation Modal */}
       <AnimatePresence>
-        {detailedModalOpen && (
+        {detailedModalOpen && result && activeEstimate && refund !== undefined && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -910,7 +924,7 @@ export default function TaxSummaryReviewPage() {
               </button>
 
               <h3 className="text-xl font-bold text-slate-900 mb-1">Detailed Tax Calculation</h3>
-              <p className="text-xs text-slate-500 mb-6">AY 2025-26 Computation Statement</p>
+              <p className="text-xs text-slate-500 mb-6">Estimate for AY {CURRENT_ASSESSMENT_YEAR}</p>
 
               <div className="space-y-4 text-xs">
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
@@ -932,35 +946,41 @@ export default function TaxSummaryReviewPage() {
                   <div className="flex justify-between font-bold text-slate-800">
                     <span>2. Deductions Claimed</span>
                     <span className="font-mono text-emerald-600">
-                      - {fmt(selectedRegime === 'new' ? stdDedNew : totalDedOld)}
+                      - {fmt(activeEstimate.total_deductions)}
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-500">
                     <span>- Standard Deduction</span>
                     <span className="font-mono">
-                      {fmt(selectedRegime === 'new' ? stdDedNew : stdDedOld)}
+                      {fmt(activeEstimate.standard_deduction)}
                     </span>
                   </div>
                   {selectedRegime === 'old' && (
-                    <div className="flex justify-between text-slate-500">
-                      <span>- Section 80C Deductions</span>
-                      <span className="font-mono">{fmt(d80c)}</span>
-                    </div>
+                    <>
+                      <div className="flex justify-between text-slate-500">
+                        <span>- Section 80C deductions</span>
+                        <span className="font-mono">{fmt(result.old_regime.deductions_80c)}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-500">
+                        <span>- Home loan interest included</span>
+                        <span className="font-mono">{fmt(result.old_regime.home_loan_interest)}</span>
+                      </div>
+                    </>
                   )}
                 </div>
 
                 <div className="p-4 bg-indigo-50/80 rounded-2xl border border-indigo-100 space-y-2">
                   <div className="flex justify-between font-bold text-indigo-950">
-                    <span>3. Net Tax Liability (incl. 4% Cess)</span>
-                    <span className="font-mono">{fmt(activeTax)}</span>
+                    <span>3. Estimated tax including cess</span>
+                    <span className="font-mono">{fmt(activeEstimate.total_tax)}</span>
                   </div>
                   <div className="flex justify-between text-slate-600">
                     <span>Less: TDS Deposited</span>
                     <span className="font-mono text-emerald-600">- {fmt(tds)}</span>
                   </div>
                   <div className="flex justify-between pt-2 border-t border-indigo-200 font-extrabold text-sm text-indigo-900">
-                    <span>Net Refund Claimable</span>
-                    <span className="font-mono text-emerald-600">{fmt(Math.max(0, refund))}</span>
+                    <span>{refund >= 0 ? 'Estimated refund' : 'Estimated tax still payable'}</span>
+                    <span className="font-mono">{fmt(Math.abs(refund))}</span>
                   </div>
                 </div>
               </div>
@@ -1053,44 +1073,9 @@ export default function TaxSummaryReviewPage() {
                         <span>Awesome! You have saved ₹ 5,998 ! 🎊</span>
                       </div>
 
-                      <div className="space-y-3 text-xs text-slate-600">
-                        <div className="flex justify-between">
-                          <span>Plan Amount</span>
-                          <span className="font-mono font-bold text-slate-900">₹ 9,997</span>
-                        </div>
-
-                        <div className="flex justify-between items-center text-emerald-600 font-medium">
-                          <div className="flex items-center gap-1.5">
-                            <span>Coupon</span>
-                            <span className="font-mono font-bold bg-emerald-100/70 text-emerald-800 px-1.5 py-0.5 rounded text-[10px]">
-                              OFFERITR
-                            </span>
-                            <span className="text-[10px] text-slate-400 underline cursor-pointer ml-1">
-                              View/Edit
-                            </span>
-                          </div>
-                          <span className="font-mono font-bold">- ₹ 5,998</span>
-                        </div>
-
-                        <div className="flex justify-between items-center text-slate-500">
-                          <div className="flex items-center gap-1">
-                            <span>GST @18%</span>
-                            <span className="text-[10px] text-indigo-600 underline cursor-pointer">
-                              Learn More
-                            </span>
-                          </div>
-                          <span className="font-mono font-bold text-slate-800">₹ 719</span>
-                        </div>
-
-                        <div className="flex justify-between items-center pt-3 border-t border-slate-100 text-sm font-extrabold text-slate-900">
-                          <span>Amount to Pay</span>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-normal text-slate-400 line-through">
-                              ₹ 10,716
-                            </span>
-                            <span className="text-base text-indigo-600 font-mono">₹ 4,718</span>
-                          </div>
-                        </div>
+                      <div className="flex justify-between gap-2 pt-3 text-sm font-bold">
+                        <span>Total including GST</span>
+                        <span>{plans ? formatPrice(plans.expert.total) : 'Loading price?'}</span>
                       </div>
                     </div>
                   </div>
@@ -1098,10 +1083,10 @@ export default function TaxSummaryReviewPage() {
 
                 {/* Sticky Bottom Confirm Button */}
                 <div className="p-6 border-t border-slate-100 bg-white">
-                  {expertPaymentError && <p role="alert" className="mb-3 text-sm text-rose-700">{expertPaymentError}</p>}
+                  {(expertPaymentError || priceError) && <p role="alert" className="mb-3 text-sm text-rose-700">{expertPaymentError || priceError}</p>}
                   <button
                     onClick={handlePayExpert}
-                    disabled={isPayingExpert}
+                    disabled={isPayingExpert || !plans}
                     className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm shadow-lg shadow-indigo-600/25 transition-all text-center flex items-center justify-center gap-2"
                   >
                     {isPayingExpert ? (
@@ -1159,7 +1144,7 @@ export default function TaxSummaryReviewPage() {
                         File stress-free within 30 minutes
                       </h2>
                       <p className="text-xs text-slate-500 mt-1">
-                        File end to end in 30 minutes with NexTax Filing Specialist.
+                        File end to end in 30 minutes with a {BRAND_NAME} Filing Specialist.
                       </p>
                     </div>
 
@@ -1226,7 +1211,7 @@ export default function TaxSummaryReviewPage() {
                 </div>
 
                 {/* Sticky Bottom Payment Bar */}
-                {liveCallPaymentError && <p role="alert" className="px-6 pb-3 text-sm text-rose-700">{liveCallPaymentError}</p>}
+                {(liveCallPaymentError || priceError) && <p role="alert" className="px-6 pb-3 text-sm text-rose-700">{liveCallPaymentError || priceError}</p>}
                 <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-4">
                   <div>
                     <div className="text-[11px] text-slate-400">Amount to Pay</div>
@@ -1237,7 +1222,7 @@ export default function TaxSummaryReviewPage() {
 
                   <button
                     onClick={handlePayLiveCall}
-                    disabled={isPayingLiveCall}
+                    disabled={isPayingLiveCall || !plans}
                     className="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-600/20 transition-all shrink-0 flex items-center justify-center gap-2"
                   >
                     {isPayingLiveCall ? (
@@ -1245,7 +1230,7 @@ export default function TaxSummaryReviewPage() {
                         <Loader2 className="w-4 h-4 animate-spin" /> Processing...
                       </>
                     ) : (
-                      'Pay 236 & Book Live Filing'
+                      'Continue to PayU'
                     )}
                   </button>
                 </div>

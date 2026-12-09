@@ -1,25 +1,41 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: hsl(245, 85%, 58%);
+  --color-primary: #0c396c;
   --color-primary-foreground: hsl(0, 0%, 100%);
-  --color-secondary: hsl(190, 90%, 42%);
-  --color-background: hsl(220, 25%, 97%);
-  --color-foreground: hsl(225, 30%, 12%);
+  --color-brand-deep: #082644;
+  --color-brand-blue: #17558d;
+  --color-brand-orange: #fa8b36;
+  --color-brand-orange-light: #ffbd79;
+  --color-background: #f6f8fb;
+  --color-foreground: #13283f;
   --color-card: hsl(0, 0%, 100%);
   --color-success: hsl(152, 69%, 40%);
   --color-destructive: hsl(0, 72%, 51%);
   --color-muted: hsl(220, 20%, 94%);
   --color-muted-foreground: hsl(225, 12%, 45%);
   --color-border: hsl(220, 18%, 88%);
-  --color-accent: hsl(245, 60%, 96%);
+  --color-accent: #eef4fb;
+
+  /* Existing indigo utilities carry the TAXVA navy palette across the site. */
+  --color-indigo-50: #f0f5fb;
+  --color-indigo-100: #ddeaf7;
+  --color-indigo-200: #bdd6ee;
+  --color-indigo-300: #93bce1;
+  --color-indigo-400: #669ccf;
+  --color-indigo-500: #326fa8;
+  --color-indigo-600: #17558d;
+  --color-indigo-700: #0c396c;
+  --color-indigo-800: #0a315a;
+  --color-indigo-900: #082644;
+  --color-indigo-950: #071d34;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
   :root {
-    --background: hsl(220, 25%, 97%);
-    --foreground: hsl(225, 30%, 12%);
+    --background: var(--color-background);
+    --foreground: var(--color-foreground);
   }
 
   html {
@@ -34,8 +50,8 @@
   }
 
   ::selection {
-    background-color: hsl(245, 85%, 58%, 0.2);
-    color: hsl(225, 30%, 12%);
+    background-color: var(--color-indigo-100);
+    color: var(--foreground);
   }
 
   ::-webkit-scrollbar {
@@ -59,22 +75,18 @@
 
 @layer utilities {
   .glass-panel {
-    @apply bg-white/80 backdrop-blur-xl border border-white/60 shadow-[0_8px_32px_0_rgba(31,38,135,0.07)];
+    @apply bg-white/80 backdrop-blur-xl border border-white/60 shadow-[0_8px_32px_0_rgba(8,38,68,0.07)];
   }
 
   .glass-panel-dark {
     @apply bg-slate-900/80 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.3)];
   }
 
-  .text-gradient {
-    @apply bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent;
-  }
-
   .gradient-mesh {
     background-image:
-      radial-gradient(at 0% 0%, hsla(245, 85%, 65%, 0.12) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, hsla(190, 90%, 55%, 0.1) 0px, transparent 50%),
-      radial-gradient(at 50% 100%, hsla(245, 85%, 65%, 0.06) 0px, transparent 50%);
+      radial-gradient(at 0% 0%, rgb(23 85 141 / 12%) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, rgb(250 139 54 / 10%) 0px, transparent 50%),
+      radial-gradient(at 50% 100%, rgb(23 85 141 / 6%) 0px, transparent 50%);
     background-attachment: fixed;
   }
 
@@ -103,7 +115,7 @@
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-[hsl(260,80%,58%)] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition-all duration-200 hover:shadow-xl hover:shadow-primary/30 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background disabled:opacity-50 disabled:pointer-events-none disabled:hover:translate-y-0;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary to-brand-blue px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition-all duration-200 hover:shadow-xl hover:shadow-primary/30 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background disabled:opacity-50 disabled:pointer-events-none disabled:hover:translate-y-0;
   }
 
   .btn-secondary {

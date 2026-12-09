@@ -1,13 +1,13 @@
-# 🚀 NexTax - The AI-First Tax Filing Platform
+# 🚀 TAXVA - The AI-First Tax Filing Platform
 
 > [!IMPORTANT]
 > **🏢 PRIVATE ENTERPRISE SOFTWARE — NOT A PERSONAL REPOSITORY**
 > 
 > **CONFIDENTIALITY & OFFICIAL HANDOVER NOTICE:**  
-> This repository contains proprietary, production-grade commercial software developed exclusively for **OFS Taxation Private Limited** / **NexTax Platform**.
+> This repository contains proprietary, production-grade commercial software for the **TAXVA** platform.
 > * **Project Status:** Enterprise Production Handover Phase.
 > * **Nature:** Proprietary Enterprise Intellectual Property (Not a personal, hobby, or open-source project).
-> * **Ownership:** All rights, title, and interest in this codebase, including proprietary tax computation engines, AI parsing pipelines, workflows, and integrations, belong strictly to **OFS Taxation Private Limited**.
+> * **Ownership:** See [LICENSE](./LICENSE) for the existing ownership and usage terms.
 > * **Restrictions:** Unauthorized cloning, downloading, distribution, copying, or forking is strictly prohibited under applicable corporate copyright and trade secret laws.
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
@@ -17,9 +17,9 @@
 [![Enterprise License](https://img.shields.io/badge/License-Proprietary_Enterprise-red)](./LICENSE)
 [![Status](https://img.shields.io/badge/Status-Handover_Ready-blue)]()
 
-NexTax is a modern, highly-automated tax filing and optimization platform designed to replace complex, form-heavy tax filing experiences with an intelligent, conversational workflow. Built for the Indian market, it streamlines the ITR filing process using AI to automatically parse documents, detect capital gains, and maximize deductions.
+TAXVA is a modern, highly-automated tax filing and optimization platform designed to replace complex, form-heavy tax filing experiences with an intelligent, conversational workflow. Built for the Indian market, it streamlines the ITR filing process using AI to automatically parse documents, detect capital gains, and maximize deductions.
 
-**🔗 [View Technical Architecture & Tech Stack](./NEXTAX_TECH_STACK.md)**
+**🔗 [View Technical Architecture & Tech Stack](./TAXVA_TECH_STACK.md)**
 
 ## ✨ Key Features
 
@@ -68,7 +68,7 @@ By default, repositories without a license or with open-source licenses (like MI
 
 1. In the root directory of your repository, create a file named `LICENSE`:
    ```text
-   Copyright (c) 2026 Devendra (OFS Taxation / NexTax Platform). All Rights Reserved.
+   Copyright (c) 2026 Devendra (TAXVA Platform). All Rights Reserved.
 
    CONFIDENTIAL AND PROPRIETARY.
    Unauthorized copying, modification, distribution, transmission, or reproduction 
@@ -207,12 +207,9 @@ steps:
 
 ## 📋 Corporate Handover & Contact Information
 
-This software is undergoing final enterprise handover to **OFS Taxation Private Limited**.
+TAXVA is the platform name for **TAXVA BUSINESS SOLUTION PRIVATE LIMITED**.
 
 * **Author & Engineering Lead:** Devendra (`devdiwakar27@gmail.com` / GitHub: [`Devendra2306`](https://github.com/Devendra2306))
-* **Entity:** OFS Taxation Private Limited / NexTax Commercial Platform
 * **Classification:** Proprietary Enterprise Asset (Strictly Non-Public / Handover Ready)
 
 ---
-
-*Designed and engineered for OFS Taxation Private Limited.*

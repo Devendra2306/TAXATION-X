@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { PublicFooter } from '@/components/PublicFooter';
+import { PublicHeader } from '@/components/PublicHeader';
 
 export default function HRACalculator() {
   const [basic, setBasic] = useState<number | ''>('');
@@ -20,9 +21,9 @@ export default function HRACalculator() {
   const taxableHra = yearlyHra - exemptHra;
 
   return (
-    <div className="min-h-screen bg-slate-50 py-12 px-6">
-      <div className="max-w-4xl mx-auto">
-        <Link href="/" className="text-primary hover:underline mb-8 inline-block">&larr; Back to Home</Link>
+    <div className="flex min-h-screen flex-col bg-background">
+      <PublicHeader />
+      <main className="mx-auto w-full max-w-4xl px-5 py-10 sm:px-8 sm:py-14">
         <h1 className="text-3xl font-bold text-slate-800 mb-8">HRA Exemption Calculator</h1>
         <div className="grid md:grid-cols-2 gap-8">
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-6">
@@ -59,7 +60,8 @@ export default function HRACalculator() {
             </div>
           </div>
         </div>
-      </div>
+      </main>
+      <PublicFooter />
     </div>
   );
 }

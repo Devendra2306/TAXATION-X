@@ -5,8 +5,6 @@ import {
   Send,
   Bot,
   User,
-  ShieldCheck,
-  Lock,
   Sparkles,
   Loader2,
   Trash2,
@@ -18,6 +16,7 @@ import {
   FileText
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { BRAND_NAME } from '@/lib/brand';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -28,7 +27,7 @@ export default function ChatPage() {
   const initialGreeting: ChatMessage = {
     role: 'assistant',
     text:
-      "👋 Hello! I am your dedicated **NexTax AI Tax Expert**, powered by Indian Chartered Accountant intelligence for **FY 2024-25 (AY 2025-26)**.\n\n" +
+      `👋 Hello! I am your dedicated **${BRAND_NAME} AI Tax Expert**, powered by Indian Chartered Accountant intelligence for **FY 2024-25 (AY 2025-26)**.\n\n` +
       "I have full context of current tax laws, slabs, and exemptions. If you have uploaded your Form 16, I can analyze your exact numbers and compute your optimal regime. How can I help you save tax today?"
   };
 
@@ -172,7 +171,7 @@ export default function ChatPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 px-6 rounded-2xl border border-slate-200/80 shadow-2xs">
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            NexTax AI Tax Studio
+            {BRAND_NAME} AI Tax Studio
             <span className="text-xs font-semibold bg-indigo-50 border border-indigo-200 text-indigo-700 px-2 py-0.5 rounded-full">
               FY 2024-25
             </span>
@@ -183,10 +182,7 @@ export default function ChatPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 text-xs bg-emerald-50 border border-emerald-200/80 text-emerald-800 font-semibold px-3 py-1.5 rounded-xl">
-            <Lock size={13} className="text-emerald-600" />
-            <span>256-Bit SSL Encrypted</span>
-          </div>
+
 
           <button
             onClick={() => setMessages([initialGreeting])}
@@ -266,7 +262,7 @@ export default function ChatPage() {
               <div className="p-4 bg-white border border-slate-200 rounded-3xl rounded-tl-xs shadow-sm flex items-center gap-3">
                 <Loader2 size={18} className="animate-spin text-primary" />
                 <span className="text-xs text-slate-600 font-medium">
-                  NexTax AI verifying Income Tax Act provisions...
+                  {BRAND_NAME} AI verifying Income Tax Act provisions...
                 </span>
               </div>
             </div>
@@ -320,7 +316,7 @@ export default function ChatPage() {
 
           <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 px-1 font-medium">
             <span className="flex items-center gap-1">
-              <ShieldCheck size={12} className="text-emerald-500" /> End-to-end encrypted • Certified Indian CA Logic
+              Keep PAN, passwords, and OTPs out of chat.
             </span>
             <span>Section 115BAC & Old Regime Ready</span>
           </div>

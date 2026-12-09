@@ -5,12 +5,9 @@ from datetime import timedelta
 import jwt
 import logging
 import requests
+from cachecontrol import CacheControl
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
-
-# Persistent connection pool for Google public certificate verification
-_cached_session = requests.Session()
-_google_request_adapter = google_requests.Request(session=_cached_session)
 
 from .. import models, schemas
 from ..database import get_db
@@ -18,6 +15,9 @@ from ..core import security
 from ..config import settings
 
 logger = logging.getLogger(__name__)
+
+# Reuse Google's public certificates for the lifetime set by its HTTP cache headers.
+_google_request_adapter = google_requests.Request(session=CacheControl(requests.Session()))
 
 router = APIRouter()
 
@@ -67,6 +67,9 @@ def get_optional_current_user(token: str = Depends(oauth2_scheme_optional), db: 
 @router.post("/register", response_model=schemas.UserOut)
 @limiter.limit("3/minute")
 def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
+    if len(user.password) < 8 or len(user.password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=422, detail="Use at least 8 characters and at most 72 UTF-8 bytes for your password.")
+
     db_user = db.query(models.User).filter(models.User.email == user.email).first()
     if db_user:
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -107,7 +110,6 @@ def google_login(request: Request, auth_data: schemas.GoogleAuthRequest, db: Ses
     If user doesn't exist, creates them silently. Returns standard JWT token.
     """
     try:
-        # Verify the Firebase ID token with Google's servers using persistent session
         decoded_token = google_id_token.verify_firebase_token(
             auth_data.id_token,
             _google_request_adapter,

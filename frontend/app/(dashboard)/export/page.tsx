@@ -10,19 +10,15 @@ import {
   Zap,
   Send,
   Loader2,
-  Lock,
-  Award,
   Check,
-  FileText,
   Printer,
-  ChevronRight,
   ExternalLink,
-  Activity,
-  ArrowRight
+  Activity
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
+import { fetchFilingStatus } from '@/lib/filing-status';
 
 interface AckDetails {
   ack_number: string;
@@ -33,121 +29,81 @@ interface AckDetails {
 
 export default function ExportPage() {
   const [downloadStatus, setDownloadStatus] = useState<'idle' | 'downloading' | 'done'>('idle');
-  const [efileStatus, setEfileStatus] = useState<'idle' | 'submitting' | 'everify_pending' | 'verified'>(() => {
-    if (typeof window !== 'undefined') {
-      const alreadyFiled = localStorage.getItem('itr_filed') === 'true';
-      const storedAck = localStorage.getItem('ack_number');
-      const isAlreadyVerified = localStorage.getItem('itr_verified') === 'true';
-      if (alreadyFiled && storedAck) {
-        return isAlreadyVerified ? 'verified' : 'everify_pending';
-      }
-    }
-    return 'idle';
-  });
+  const [efileStatus, setEfileStatus] = useState<'checking' | 'unavailable' | 'idle' | 'submitting' | 'everify_pending' | 'verified'>('checking');
+  const [statusCheck, setStatusCheck] = useState(0);
   const [everifyOtp, setEverifyOtp] = useState('');
   const [isEverifying, setIsEverifying] = useState(false);
   const [everifyDeadline, setEverifyDeadline] = useState('');
-  const [ackDetails, setAckDetails] = useState<AckDetails | null>(() => {
-    if (typeof window !== 'undefined') {
-      const alreadyFiled = localStorage.getItem('itr_filed') === 'true';
-      const storedAck = localStorage.getItem('ack_number');
-      const isAlreadyVerified = localStorage.getItem('itr_verified') === 'true';
-      if (alreadyFiled && storedAck) {
-        return {
-          ack_number: storedAck,
-          date: localStorage.getItem('ack_date') || 'Today',
-          form: 'ITR-1 (Sahaj)',
-          status: isAlreadyVerified ? 'Filed & e-Verified' : 'e-Verification Pending'
-        };
-      }
-    }
-    return null;
-  });
+  const [ackDetails, setAckDetails] = useState<AckDetails | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSimulated, setIsSimulated] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('is_simulated_filing') === 'true' : false));
 
   // Taxpayer details from local storage
-  const [pan, setPan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') || '' : ''));
-  const [name, setName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
-  const [paymentSuccessTxnid, setPaymentSuccessTxnid] = useState<string | null>(null);
+  const [pan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') || '' : ''));
+  const [name] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
+  const [paymentSuccessTxnid, setPaymentSuccessTxnid] = useState<string | null>();
+  const [paymentCheckFailed, setPaymentCheckFailed] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-    const txnid = new URLSearchParams(window.location.search).get('txnid')
-      || localStorage.getItem('last_payment_txnid');
-    if (!token || !txnid) return;
+    if (!token) return;
 
     const controller = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-    fetch(`${apiUrl}/api/payment/status/${encodeURIComponent(txnid)}`, {
+    fetch(`${apiUrl}/api/payment/filing-access?assessment_year=${encodeURIComponent(CURRENT_ASSESSMENT_YEAR)}`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
     })
-      .then((response) => response.ok ? response.json() : null)
-      .then((payment) => {
-        if (!controller.signal.aborted && payment?.status === 'success') {
-          setPaymentSuccessTxnid(txnid);
-        }
+      .then((response) => {
+        if (!response.ok) throw new Error('Payment status is unavailable.');
+        return response.json();
       })
-      .catch(() => {});
+      .then(({ txnid }) => {
+        if (!controller.signal.aborted) setPaymentSuccessTxnid(txnid);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPaymentCheckFailed(true);
+      });
 
     return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      // Sync from backend filing status endpoint
-      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      if (token) {
-        fetch(`${API_URL}/api/itr/status?assessment_year=${CURRENT_ASSESSMENT_YEAR}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((statusData) => {
-            if (
-              statusData &&
-              ['submitted', 'everify_pending', 'verified'].includes(statusData.status)
-            ) {
-              const ack = statusData.acknowledgement_number || localStorage.getItem('ack_number');
-              if (statusData.verification_deadline) {
-                setEverifyDeadline(statusData.verification_deadline);
-              }
-              if (ack) {
-                setAckDetails({
-                  ack_number: ack,
-                  date: statusData.date_of_filing || localStorage.getItem('ack_date') || 'Recent',
-                  form: 'ITR-1 (Sahaj)',
-                  status: statusData.status === 'verified' ? 'Filed & e-Verified' : 'e-Verification Pending'
-                });
-                localStorage.setItem('itr_filed', 'true');
-                localStorage.setItem('ack_number', ack);
-                if (statusData.status === 'verified') {
-                  localStorage.setItem('itr_verified', 'true');
-                  setEfileStatus('verified');
-                } else {
-                  setEfileStatus('everify_pending');
-                }
-              }
-            }
-          })
-          .catch(() => {});
-      }
-    }
-  }, []);
+    const controller = new AbortController();
+    fetchFilingStatus(controller.signal)
+      .then((filing) => {
+        if (controller.signal.aborted) return;
+        if (filing.status === 'submitting') {
+          setEfileStatus('submitting');
+          return;
+        }
+        if (filing.status !== 'submitted' && filing.status !== 'everify_pending' && filing.status !== 'verified') {
+          setEfileStatus('idle');
+          return;
+        }
+
+        setIsSimulated(filing.simulated);
+        setEverifyDeadline(filing.verification_deadline || '');
+        if (filing.acknowledgement_number) {
+          setAckDetails({
+            ack_number: filing.acknowledgement_number,
+            date: filing.date_of_filing || 'Unavailable',
+            form: 'ITR-1 (Sahaj)',
+            status: filing.simulated ? 'Demo filing' : filing.status === 'verified' ? 'Filed & e-Verified' : 'e-Verification Pending',
+          });
+        }
+        setEfileStatus(filing.status === 'verified' ? 'verified' : 'everify_pending');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setEfileStatus('unavailable');
+      });
+    return () => controller.abort();
+  }, [statusCheck]);
 
   // 1. Direct 1-Click E-Filing via Sandbox API
   const handleDirectEfile = async () => {
     setEfileStatus('submitting');
     setErrorMessage('');
-
-    const currentDate = new Date().toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
 
     try {
       const token = localStorage.getItem('access_token') || localStorage.getItem('token');
@@ -161,7 +117,6 @@ export default function ExportPage() {
         },
         body: JSON.stringify({
           assessment_year: CURRENT_ASSESSMENT_YEAR,
-          tax_computation_id: 1,
           bank_account_id: 'PRIMARY_REFUND_ACC'
         })
       });
@@ -173,48 +128,13 @@ export default function ExportPage() {
         return;
       }
 
-      const ackNum = data.ack_number;
-      if (!ackNum) {
-        setErrorMessage('Filing submission did not return an acknowledgement number.');
-        setEfileStatus('idle');
-        return;
-      }
-
-      if (data.simulated) {
-        localStorage.setItem('is_simulated_filing', 'true');
-        setIsSimulated(true);
-      } else {
-        localStorage.removeItem('is_simulated_filing');
-        setIsSimulated(false);
-      }
-
-      const deadlineDate = new Date();
-      deadlineDate.setDate(deadlineDate.getDate() + 30);
-      const deadlineStr = deadlineDate.toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric'
-      });
-      setEverifyDeadline(deadlineStr);
-
-      const ackInfo = {
-        ack_number: ackNum,
-        date: currentDate,
-        form: 'ITR-1 (Sahaj)',
-        status: 'e-Verification Pending'
-      };
-
-      localStorage.setItem('itr_filed', 'true');
-      localStorage.setItem('ack_number', ackNum);
-      localStorage.setItem('ack_date', currentDate);
-
-      setAckDetails(ackInfo);
-      // Gated by Phase 4: Must e-verify before seeing "Filing Complete"
-      setEfileStatus('everify_pending');
+      setEfileStatus('checking');
+      setStatusCheck((previous) => previous + 1);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Network error during filing submission. Please retry.';
       setErrorMessage(msg);
-      setEfileStatus('idle');
+      setEfileStatus('checking');
+      setStatusCheck((previous) => previous + 1);
     }
   };
 
@@ -247,23 +167,14 @@ export default function ExportPage() {
       });
 
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!res.ok || data.filing_status !== 'verified') {
         setErrorMessage(data.detail || 'e-Verification failed. Please check the OTP and retry.');
         setIsEverifying(false);
         return;
       }
 
-      if (data.simulated) {
-        localStorage.setItem('is_simulated_filing', 'true');
-        setIsSimulated(true);
-      }
-
-      localStorage.setItem('itr_verified', 'true');
-      setAckDetails((prev) => (prev ? {
-        ...prev,
-        status: data.simulated ? 'Filed & Verified (Demo)' : 'Filed & e-Verified'
-      } : null));
-      setEfileStatus('verified');
+      setEfileStatus('checking');
+      setStatusCheck((previous) => previous + 1);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Network error during e-verification.';
       setErrorMessage(msg);
@@ -310,7 +221,7 @@ export default function ExportPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setDownloadStatus('idle');
-        setErrorMessage(data.detail || 'Failed to export official ITR JSON. Please ensure your PAN and computation are reviewed.');
+        setErrorMessage(data.detail || 'Failed to export the draft. Check your PAN and tax estimate.');
         return;
       }
       const jsonPayload = data;
@@ -362,7 +273,7 @@ export default function ExportPage() {
                   {paymentSuccessTxnid}
                 </span>
               </div>
-              <span className="text-slate-600">Your filing plan is active. Proceed to submit your ITR to the Income Tax Department below.</span>
+              <span className="text-slate-600">Check the filing status below for submission and e-verification.</span>
             </div>
           </div>
           <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-200/80 text-emerald-900 px-2.5 py-1 rounded-lg">
@@ -373,12 +284,24 @@ export default function ExportPage() {
 
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          File Your ITR & Get Acknowledgement
+          Filing options and status
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Submit directly to the Income Tax Department with 1-click E-Filing, or download the official JSON file.
+          Check the status of your return for AY {CURRENT_ASSESSMENT_YEAR}.
         </p>
       </div>
+
+      {efileStatus === 'checking' && <p role="status">Checking filing status…</p>}
+      {efileStatus === 'unavailable' && <p role="alert">Filing status is unavailable.</p>}
+      {efileStatus === 'submitting' && <p role="status">Submission in progress. Check status again for an acknowledgement.</p>}
+      {(efileStatus === 'unavailable' || efileStatus === 'submitting') && (
+        <button type="button" className="font-semibold text-indigo-700 underline" onClick={() => setStatusCheck((previous) => previous + 1)}>
+          Check filing status
+        </button>
+      )}
+      {(efileStatus === 'everify_pending' || efileStatus === 'verified') && !ackDetails && (
+        <p role="alert">An acknowledgement is unavailable. Check the return on the Income Tax portal.</p>
+      )}
 
       {/* PERSISTENT DEMO BANNER */}
       {isSimulated && (
@@ -399,17 +322,16 @@ export default function ExportPage() {
           <div className="flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-bold text-sm">Filing Submission Failed</h4>
+              <h4 className="font-bold text-sm">Filing action failed</h4>
               <p className="text-xs text-rose-700 mt-0.5">{errorMessage}</p>
             </div>
           </div>
-          <button
+          {efileStatus === 'idle' && <button
             onClick={handleDirectEfile}
-            disabled={efileStatus === 'submitting'}
             className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-colors shrink-0"
           >
             Retry Submission
-          </button>
+          </button>}
         </div>
       )}
 
@@ -431,7 +353,7 @@ export default function ExportPage() {
                     Step 2 of 2: Statutory e-Verification Required
                   </span>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                    Return Submitted to ITD — e-Verify Now
+                    {isSimulated ? 'Simulated submission · Demo verification pending' : 'Return submitted · e-verification pending'}
                   </h2>
                   <p className="text-xs text-slate-500">
                     Your return has been transmitted. Under CBDT rules, an ITR is only valid after e-verification within 30 days.
@@ -518,13 +440,13 @@ export default function ExportPage() {
                 </div>
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    Official Government Submission
+                    {isSimulated ? 'Demo result' : 'E-verification confirmed'}
                   </span>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
-                    ITR Filed Successfully!
+                    {isSimulated ? 'Demo verification complete' : 'Your return is e-verified'}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Your tax return has been received and verified by the Income Tax Department.
+                    {isSimulated ? 'This acknowledgement is for a simulated return.' : 'View the acknowledgement for your verified return.'}
                   </p>
                 </div>
               </div>
@@ -556,7 +478,7 @@ export default function ExportPage() {
               <div>
                 <span className="text-slate-400 block">Filing Status</span>
                 <span className="font-bold text-emerald-600 text-sm mt-0.5 block flex items-center gap-1">
-                  <Check className="w-4 h-4" /> Verified
+                  <Check className="w-4 h-4" /> {isSimulated ? 'Simulated' : 'E-verified'}
                 </span>
               </div>
             </div>
@@ -582,13 +504,13 @@ export default function ExportPage() {
                 >
                   Back to Dashboard
                 </Link>
-                <Link
+                {!isSimulated && <Link
                   href="/refund"
                   className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs text-center transition-colors shadow-md shadow-indigo-600/20 flex items-center gap-1.5"
                 >
                   <Activity className="w-3.5 h-3.5" />
                   <span>Track Refund Status</span>
-                </Link>
+                </Link>}
                 <Link
                   href="/verify-pan"
                   onClick={() => {
@@ -618,7 +540,15 @@ export default function ExportPage() {
       </AnimatePresence>
 
       {/* TWO FILING OPTIONS GRID (When not yet submitted) */}
-      {efileStatus !== 'verified' && efileStatus !== 'everify_pending' && (
+      {efileStatus === 'idle' && !paymentSuccessTxnid && (
+        <div className="rounded-xl border border-border bg-white p-4 text-sm">
+          {paymentCheckFailed ? <p role="alert">Unable to check payment status. Reload to try again.</p> :
+            paymentSuccessTxnid === undefined ? <p role="status">Checking your filing payment?</p> : (
+              <p>A verified filing-plan payment is required to file or export. <Link href="/select-plan" className="font-semibold text-primary underline">Go to checkout</Link></p>
+            )}
+        </div>
+      )}
+      {efileStatus === 'idle' && paymentSuccessTxnid && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
           {/* Card A: 1-Click Direct e-Filing (Recommended) */}
           <div className="bg-gradient-to-b from-indigo-50/60 via-white to-white rounded-3xl border-2 border-indigo-600/30 hover:border-indigo-600 p-6 sm:p-8 shadow-sm flex flex-col justify-between relative transition-all">
@@ -633,43 +563,20 @@ export default function ExportPage() {
                 <Send className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900">1-Click Direct E-Filing</h3>
+                <h3 className="text-lg font-bold text-slate-900">Direct e-filing</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Submit directly to the Income Tax Department servers via secure tax API gateway. Receive your instant acknowledgement number (ITR-V).
+                  Direct submission depends on provider availability. E-verification is a separate step after submission.
                 </p>
               </div>
 
-              <ul className="space-y-2 text-xs text-slate-600 pt-2">
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>No need to log in to the ITD portal manually</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Instant e-verification receipt generation</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Bank-grade 256-bit SSL encrypted transfer</span>
-                </li>
-              </ul>
             </div>
 
             <div className="pt-6 mt-4 border-t border-slate-100">
               <button
                 onClick={handleDirectEfile}
-                disabled={efileStatus === 'submitting'}
                 className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-2"
               >
-                {efileStatus === 'submitting' ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> E-Filing to Govt Portal...
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4" /> 1-Click E-File Now
-                  </>
-                )}
+                <Zap className="w-4 h-4" /> Submit return
               </button>
             </div>
           </div>
@@ -681,9 +588,9 @@ export default function ExportPage() {
                 <FileJson className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Download Official JSON</h3>
+                <h3 className="text-lg font-bold text-slate-900">Download draft JSON</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Download the official ITR-1 (Sahaj) JSON file to manually upload to the Income Tax Department portal (eportal.incometax.gov.in).
+                  Save a copy of the generated draft. Confirm its contents and compatibility before using it to file.
                 </p>
               </div>
 
@@ -728,24 +635,6 @@ export default function ExportPage() {
         </div>
       )}
 
-      {/* Trust & Next Steps Strip */}
-      <div className="bg-slate-50 rounded-2xl border border-slate-200/80 p-5 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-        <div className="flex items-center gap-6 flex-wrap">
-          <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-            <Lock className="w-3.5 h-3.5 text-slate-500" />
-            <span>256-Bit SSL Encrypted</span>
-          </div>
-          <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-            <Award className="w-3.5 h-3.5 text-slate-500" />
-            <span>ISO 27001 Data Security</span>
-          </div>
-          <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Income Tax Portal Format</span>
-          </div>
-        </div>
-        <div>AY {CURRENT_ASSESSMENT_YEAR} Compliant</div>
-      </div>
     </div>
   );
 }

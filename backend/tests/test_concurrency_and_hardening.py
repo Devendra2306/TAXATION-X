@@ -19,16 +19,12 @@ from app.routers.itr import submit_tax_return, get_filing_status
 from app.routers.profile import export_itr_json
 from app.export.generator import generate_itr1_json
 
-TEST_DATABASE_URL = "sqlite:///:memory:"
-
-
 @pytest.fixture
-def db_session():
-    from sqlalchemy.pool import StaticPool
+def db_session(tmp_path):
+    # Give concurrent sessions their own SQLite connections to the same test database.
     engine = create_engine(
-        TEST_DATABASE_URL,
+        f"sqlite:///{(tmp_path / 'filing-tests.db').as_posix()}",
         connect_args={"check_same_thread": False},
-        poolclass=StaticPool
     )
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
@@ -37,11 +33,11 @@ def db_session():
         yield session
     finally:
         session.close()
-        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
 @pytest.fixture
-def sample_user(db_session):
+def sample_user(db_session, record_payment):
     user = User(
         email="devendra@ofstax.in",
         full_name="Devendra Diwakar",
@@ -75,6 +71,8 @@ def sample_user(db_session):
     )
     db_session.add(computation)
     db_session.commit()
+    record_payment(db_session, user.id, "2025-26")
+    record_payment(db_session, user.id, "2026-27")
     return user
 
 
@@ -94,10 +92,19 @@ def test_export_itr_json_dynamic_ay_and_dates(db_session, sample_user):
     assert creation_2025["XMLCreationDate"] == today_str
     assert creation_2025["JSONCreationDate"] == today_str
 
-    # AY 2026-27 -> AssessmentYear "2026"
+    db_session.add(TaxComputation(
+        user_id=sample_user.id,
+        assessment_year="2026-27",
+        new_taxable_income=1150000,
+        new_total_tax=0,
+        recommended_regime="new",
+    ))
+    db_session.commit()
+
     payload_2026 = export_itr_json(assessment_year="2026-27", db=db_session, current_user=sample_user)
     form_2026 = payload_2026["ITR"]["ITR1"]["Form_ITR1"]
     assert form_2026["AssessmentYear"] == "2026"
+    assert payload_2026["ITR"]["ITR1"]["ITR1_TaxComputation"]["TotalTaxPayable"] == 0
 
 
 def test_export_itr_json_rejects_missing_or_invalid_pan(db_session, sample_user):
@@ -146,7 +153,7 @@ def test_validate_itr1_schema_detects_ay_mismatch():
             "ITR1": {
                 "CreationInfo": {
                     "SWVersionNo": "1.0",
-                    "SWCreatedBy": "NexTax",
+                    "SWCreatedBy": "TAXVA",
                     "XMLCreationDate": "2026-05-01"
                 },
                 "Form_ITR1": {
@@ -183,7 +190,7 @@ def test_validate_itr1_schema_detects_tax_reconciliation_error():
             "ITR1": {
                 "CreationInfo": {
                     "SWVersionNo": "1.0",
-                    "SWCreatedBy": "NexTax",
+                    "SWCreatedBy": "TAXVA",
                     "XMLCreationDate": "2025-05-01"
                 },
                 "Form_ITR1": {

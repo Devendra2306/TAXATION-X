@@ -4,6 +4,7 @@ from pydantic import BaseModel
 import logging
 import google.generativeai as genai
 from app.config import settings
+from app.core.brand import BRAND_NAME
 from app.routers.auth import get_optional_current_user
 from app.models.user import User
 from app.main_limiter import limiter
@@ -18,7 +19,7 @@ if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY.strip():
     try:
         genai.configure(api_key=settings.GEMINI_API_KEY.strip())
         gemini_model = genai.GenerativeModel('gemini-1.5-flash')
-        logger.info("Gemini AI engine initialized successfully for NexTax Chat.")
+        logger.info("Gemini AI engine initialized successfully for %s Chat.", BRAND_NAME)
     except Exception as e:
         logger.warning(f"Could not initialize Gemini model: {e}")
         gemini_model = None
@@ -55,7 +56,7 @@ def get_ca_expert_fallback(query: str, context: Optional[dict] = None) -> str:
             "  - **Section 24(b):** Up to ₹2 Lakhs Home Loan Interest\n"
             "  - **HRA u/s 10(13A):** Tax-free rent allowance\n"
             "  - **Section 87A Rebate:** Taxable income up to ₹5 Lakhs pays zero tax.\n\n"
-            "💡 **CA Rule of Thumb:** With the new ₹12.75 Lakh zero-tax threshold, the **New Regime** saves more money for the vast majority of taxpayers. Upload your Form 16 or review your profile to let NexTax compute your exact rupee savings!"
+            f"💡 **CA Rule of Thumb:** With the new ₹12.75 Lakh zero-tax threshold, the **New Regime** saves more money for the vast majority of taxpayers. Upload your Form 16 or review your profile to let {BRAND_NAME} compute your exact rupee savings!"
         )
 
     if any(k in q for k in ["80c", "deduction", "save tax", "80d", "nps", "exempt"]):
@@ -131,7 +132,7 @@ def get_ca_expert_fallback(query: str, context: Optional[dict] = None) -> str:
         context_note = f"\n\n*Noted from your uploaded profile: Gross Salary of ₹{salary:,.0f}.*"
 
     return (
-        f"### 👨‍💼 NexTax CA AI Advisor\n\n"
+        f"### 👨‍💼 {BRAND_NAME} CA AI Advisor\n\n"
         f"I can assist you with all Indian Income Tax matters for **FY 2025-26 (AY 2026-27)**.\n\n"
         f"**Popular Topics I can help with:**\n"
         f"- ⚖️ **Old vs New Regime:** Compare both regimes under AY 2026-27 rules (Zero tax up to ₹12.75L in New Regime).\n"
@@ -150,7 +151,7 @@ def chat_with_expert(
     current_user: Optional[User] = Depends(get_optional_current_user)
 ):
     """
-    NexTax AI Assistant endpoint.
+    Tax AI assistant endpoint.
     Accessible to both authenticated users and guests.
     - If user is logged in, their tax context is personalized.
     - Uses Gemini AI when available with CA system prompt.
@@ -179,7 +180,7 @@ def chat_with_expert(
                 context_str = f"\n[User Name: {current_user.full_name or current_user.email}]\n"
 
             system_instructions = (
-                "You are an expert Indian Chartered Accountant (CA) named NexTax AI. "
+                f"You are an expert Indian Chartered Accountant (CA) named {BRAND_NAME} AI. "
                 "You provide concise, highly accurate, structured advice based strictly on Indian Income Tax laws "
                 "for Financial Year 2025-26 (Assessment Year 2026-27). "
                 "Under the New Regime (Section 115BAC), zero tax applies up to ₹12.75 Lakhs income (₹12L rebate + ₹75,000 standard deduction). "

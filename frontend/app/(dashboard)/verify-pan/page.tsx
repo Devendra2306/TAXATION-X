@@ -4,15 +4,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ShieldCheck,
   CheckCircle2,
   ArrowRight,
   ChevronRight,
   Sparkles,
   HelpCircle,
   MessageSquare,
-  Lock,
-  Award,
   Building2,
   FileText,
   Loader2,
@@ -698,28 +695,9 @@ export default function StartFilingWorkflowPage() {
           </div>
         </div>
 
-        {/* ============================================================ */}
-        {/* BOTTOM TRUST STRIP (ClearTax Style)                          */}
-        {/* ============================================================ */}
-        <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="flex items-center gap-6 flex-wrap">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-              <Lock className="w-3.5 h-3.5 text-slate-500" />
-              <span>SSL SECURE</span>
-            </div>
-            <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-              <Award className="w-3.5 h-3.5 text-slate-500" />
-              <span>ISO 27001 Certified</span>
-            </div>
-            <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Secure Tax Preparation Platform</span>
-            </div>
-          </div>
-
-          <div className="text-[11px] text-slate-400">
-            Your data is 100% secure with NexTax.
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4 text-xs text-slate-600">
+          <p>Enter verification codes only in your active filing session.</p>
+          <Link href="/trust" className="font-semibold text-primary hover:underline">Security and privacy</Link>
         </div>
       </div>
 

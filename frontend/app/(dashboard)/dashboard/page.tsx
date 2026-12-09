@@ -1,90 +1,85 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
-  ShieldCheck,
+  BookOpen,
   CheckCircle2,
   ArrowRight,
   ChevronRight,
   Sparkles,
-  Play,
   FileText,
   User,
-  Lock,
-  Award,
-  HelpCircle,
   X,
-  Phone,
-  Calendar,
-  Clock,
-  Layers,
-  TrendingUp,
   Percent,
   Check,
   Activity
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { DashboardNameContext } from '@/lib/dashboard-profile';
+import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
+import { fetchFilingStatus, type FilingStatus } from '@/lib/filing-status';
+import { serviceInquiryHref } from '@/lib/marketing';
+import { BRAND_NAME } from '@/lib/brand';
+
+const filingGuideSteps = [
+  {
+    href: '/verify-pan',
+    title: 'Verify your PAN',
+    description: 'Enter your PAN to start verification. If prefill is available, you can choose to import your tax data.',
+  },
+  {
+    href: '/upload',
+    title: 'Import your tax data',
+    description: 'Upload Form 16 PDFs from all your employers together if you are importing salary documents yourself.',
+  },
+  {
+    href: '/review',
+    title: 'Review your return',
+    description: 'Check your income, deductions, and tax already paid. Compare the Old and New regimes before continuing.',
+  },
+  {
+    href: '/export',
+    title: 'Open filing options',
+    description: 'After reviewing your return, see the available filing and download options. If you have submitted a return, check its status here.',
+  },
+];
 
 export default function DashboardPage() {
-  const router = useRouter();
-
+  const filingGuide = useRef<HTMLDialogElement>(null);
   // User state
-  const [userName, setUserName] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
-  const [userEmail, setUserEmail] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('user_email') || '' : ''));
-  const [pan, setPan] = useState<string | null>(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') : null));
-  const [hasForm16] = useState<boolean>(() => (typeof window !== 'undefined' ? Boolean(localStorage.getItem('parsedTaxData')) : false));
-  const [isFiled, setIsFiled] = useState<boolean>(() => (typeof window !== 'undefined' ? localStorage.getItem('itr_filed') === 'true' && Boolean(localStorage.getItem('ack_number')) : false));
-  const [ackNumber, setAckNumber] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('ack_number') || '' : ''));
-  const [filingDate, setFilingDate] = useState<string>(() => (typeof window !== 'undefined' ? localStorage.getItem('ack_date') || 'Today' : ''));
-
-  // Modals state
-  const [stepsModalOpen, setStepsModalOpen] = useState(false);
-  const [guideModalOpen, setGuideModalOpen] = useState(false);
-  const [expertModalOpen, setExpertModalOpen] = useState(false);
-  const [expertBooked, setExpertBooked] = useState(false);
-  const [expertForm, setExpertForm] = useState({ phone: '', slot: 'Morning (10 AM - 1 PM)' });
+  const userName = useContext(DashboardNameContext);
+  const [pan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') : null));
+  const [hasTaxData] = useState(() => (typeof window !== 'undefined' && Boolean(localStorage.getItem('parsedTaxData'))));
+  const [filing, setFiling] = useState<FilingStatus | null>();
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      // Fetch user profile from API
-      const token = localStorage.getItem('access_token');
-      if (token) {
-        const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-        fetch(`${API_URL}/api/auth/me`, {
-          headers: { Authorization: `Bearer ${token}` }
-        })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (data) {
-              const name = data.full_name || data.email?.split('@')[0] || 'Taxpayer';
-              setUserName(name);
-              setUserEmail(data.email || '');
-              if (data.full_name) localStorage.setItem('verified_name', data.full_name);
-              if (data.email) localStorage.setItem('user_email', data.email);
-              if (data.pan) setPan(data.pan);
-            }
-          })
-          .catch(() => {});
-      }
-    }
+    const controller = new AbortController();
+    fetchFilingStatus(controller.signal)
+      .then((status) => { if (!controller.signal.aborted) setFiling(status); })
+      .catch(() => { if (!controller.signal.aborted) setFiling(null); });
+    return () => controller.abort();
   }, []);
 
+  const isVerified = filing?.status === 'verified';
+  const isFiled = isVerified || filing?.status === 'submitted' || filing?.status === 'everify_pending';
+  const confirmedVerification = isVerified && !filing?.simulated;
+  const filingLabel = filing === undefined ? 'Checking filing status'
+    : filing === null ? 'Filing status unavailable'
+    : isFiled ? (filing.simulated ? 'Demo filing' : confirmedVerification ? 'E-verified' : 'Submitted · e-verification pending')
+    : filing.status === 'submitting' ? 'Submission in progress' : filing.status === 'failed' ? 'Submission failed' : 'Preparation';
+
+  // Modals state
   // Determine current filing step
   const step1Complete = Boolean(pan);
-  const step2Complete = hasForm16;
-  const currentCtaHref = !step1Complete
-    ? '/verify-pan'
-    : !step2Complete
-    ? '/upload'
-    : '/review';
+  const step2Complete = hasTaxData;
+  const currentStep = isFiled ? 3 : !step1Complete ? 0 : !step2Complete ? 1 : 2;
+  const currentCtaHref = filingGuideSteps[currentStep].href;
 
   const ctaButtonText = !step1Complete
-    ? 'Start Filing'
+    ? 'Start Preparation'
     : !step2Complete
     ? 'Upload Form 16 / Data'
-    : 'Review & Complete Filing';
+    : 'Review Return';
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-16">
@@ -104,9 +99,7 @@ export default function DashboardPage() {
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
               <span className={`w-2 h-2 rounded-full ${isFiled ? 'bg-emerald-500' : 'bg-emerald-500 animate-pulse'}`} />
               <span>
-                {isFiled
-                  ? 'Filing Status: AY 2025 - 2026 (Filed & e-Verified)'
-                  : 'Filing Status: Assessment Year 2025 - 2026 (current)'}
+                AY {CURRENT_ASSESSMENT_YEAR} · {filingLabel}
               </span>
             </div>
 
@@ -116,28 +109,25 @@ export default function DashboardPage() {
                 <div>
                   <div className="flex items-center gap-2 text-emerald-600 font-bold text-xs uppercase tracking-wider">
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Return Successfully Filed &amp; Verified</span>
+                    <span>{filingLabel}</span>
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-                    Great job, {userName}! Your taxes are filed.
+                    {filing?.simulated ? 'Demo return status' : confirmedVerification ? 'Your return is e-verified' : 'Your return is awaiting e-verification'}
                   </h1>
                   <p className="text-slate-500 text-xs sm:text-sm mt-1">
-                    Your ITR-1 return for AY 2025-26 has been submitted to the Income Tax Department and e-verified.
+                    {filing?.simulated ? 'This is a simulated return.' : confirmedVerification ? 'You can view the acknowledgement for this return.' : 'Open filing status to review your acknowledgement and complete verification.'}
                   </p>
                 </div>
 
                 <div className="p-4 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div>
                     <span className="text-slate-500 block text-[11px]">ITR-V Acknowledgement Number</span>
-                    <span className="font-mono font-bold text-emerald-900 text-sm">{ackNumber}</span>
+                    <span className="font-mono font-bold text-emerald-900 text-sm">{filing?.acknowledgement_number || 'Unavailable'}</span>
                   </div>
                   <div>
                     <span className="text-slate-500 block text-[11px]">Submission Date</span>
-                    <span className="font-semibold text-slate-800">{filingDate}</span>
+                    <span className="font-semibold text-slate-800">{filing?.date_of_filing || 'Unavailable'}</span>
                   </div>
-                  <span className="bg-emerald-200 text-emerald-900 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md">
-                    Verified
-                  </span>
                 </div>
               </div>
             ) : (
@@ -146,10 +136,10 @@ export default function DashboardPage() {
                 <div>
                   <p className="text-slate-500 text-sm font-medium">Hello {userName},</p>
                   <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-                    You can finish filing in just 10 mins!
+                    Prepare your income tax return
                   </h1>
                   <p className="text-slate-500 text-xs sm:text-sm mt-1">
-                    Don&apos;t wait until the rush! Auto-fetch your Form 16, AIS, and 26AS seamlessly.
+                    Import your Form 16, review your details, and compare tax estimates.
                   </p>
                 </div>
 
@@ -171,10 +161,10 @@ export default function DashboardPage() {
                         {step1Complete ? <Check className="w-4 h-4" /> : '1'}
                       </div>
                       <span className="text-xs font-semibold text-slate-800 mt-2">
-                        Link PAN & Pre-fill
+                        PAN and prefill options
                       </span>
                       <span className="text-[11px] text-slate-400 hidden sm:block">
-                        {step1Complete ? 'Verified' : 'Auto-fetch AIS'}
+                        {step1Complete ? 'PAN saved' : 'Check availability'}
                       </span>
                     </div>
 
@@ -205,10 +195,10 @@ export default function DashboardPage() {
                         3
                       </div>
                       <span className="text-xs font-semibold text-slate-800 mt-2">
-                        File ITR & e-Verify
+                        Review tax estimate
                       </span>
                       <span className="text-[11px] text-slate-400 hidden sm:block">
-                        Instant Acknowledgement
+                        Compare regimes
                       </span>
                     </div>
                   </div>
@@ -216,7 +206,9 @@ export default function DashboardPage() {
                   {/* Know more link */}
                   <div className="mt-4 text-center sm:text-left">
                     <button
-                      onClick={() => setStepsModalOpen(true)}
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => filingGuide.current?.showModal()}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 transition-colors"
                     >
                       Know more about steps <ChevronRight className="w-3.5 h-3.5" />
@@ -231,19 +223,19 @@ export default function DashboardPage() {
           <div className="relative z-10 pt-6 mt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
             {isFiled ? (
               <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                <Link
+                {confirmedVerification && <Link
                   href="/refund"
                   className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-600/20 transition-all flex items-center gap-2"
                 >
                   <Activity className="w-4 h-4" />
                   <span>Track Refund Status</span>
-                </Link>
+                </Link>}
                 <Link
                   href="/export"
                   className="px-5 py-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-colors flex items-center gap-2"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>View ITR-V Receipt</span>
+                  <span>View filing status</span>
                 </Link>
                 <Link
                   href="/verify-pan"
@@ -270,7 +262,7 @@ export default function DashboardPage() {
             )}
 
             <span className="text-xs text-slate-400">
-              {isFiled ? 'Processed under Electronic Filing Scheme' : 'Tax regime compared automatically (Old vs New)'}
+              {!isFiled && 'Compare your estimates under the Old and New regimes'}
             </span>
           </div>
         </div>
@@ -292,69 +284,47 @@ export default function DashboardPage() {
                 </div>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Let a dedicated Chartered Accountant review capital gains, foreign assets, and deductions — you relax.
+                Ask about assistance with capital gains, foreign assets, or other complex income.
               </p>
             </div>
 
             <div className="pt-4 mt-2">
-              <button
-                onClick={() => setExpertModalOpen(true)}
-                className="w-full py-2.5 px-4 bg-white hover:bg-indigo-50/80 text-indigo-600 border border-indigo-200 rounded-xl font-bold text-xs transition-colors shadow-2xs text-center"
+              <a
+                href={serviceInquiryHref('tax expert assistance')}
+                className="block w-full py-2.5 px-4 bg-white hover:bg-indigo-50/80 text-indigo-600 border border-indigo-200 rounded-xl font-bold text-xs transition-colors shadow-2xs text-center"
               >
-                Book CA Expert
-              </button>
+                Ask about availability
+              </a>
             </div>
           </div>
 
-          {/* Card 2: Interactive Video / Step Guide */}
+          {/* Card 2: Filing guide */}
           <div className="bg-white rounded-3xl border border-slate-200/90 p-6 flex flex-col justify-between shadow-xs">
             <div className="flex items-start gap-4">
               <div className="w-11 h-11 rounded-2xl bg-blue-500 text-white flex items-center justify-center shadow-md shadow-blue-500/25 shrink-0">
-                <Play className="w-5 h-5 fill-white ml-0.5" />
+                <BookOpen className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
                   Step by step guide for ITR filing
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Watch our 2-min interactive walkthrough for beginners.
+                  Find your next step or open any step in the filing process.
                 </p>
               </div>
             </div>
 
             <div className="pt-4 mt-1 border-t border-slate-100">
               <button
-                onClick={() => setGuideModalOpen(true)}
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => filingGuide.current?.showModal()}
                 className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors"
               >
                 View Guide <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* ============================================================ */}
-      {/* 2. TRUST & COMPLIANCE STRIP (Below Hero)                     */}
-      {/* ============================================================ */}
-      <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
-        <div className="flex items-center gap-6 flex-wrap">
-          <div className="flex items-center gap-2 font-semibold text-slate-700">
-            <Lock className="w-4 h-4 text-slate-500" />
-            <span>SSL 256-Bit Encrypted</span>
-          </div>
-          <div className="flex items-center gap-2 font-semibold text-slate-700">
-            <Award className="w-4 h-4 text-slate-500" />
-            <span>ISO 27001 Data Security</span>
-          </div>
-          <div className="flex items-center gap-2 font-semibold text-slate-700">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Tax Preparation Platform</span>
-          </div>
-        </div>
-
-        <div className="text-slate-500 text-[11px]">
-          Your tax data is strictly confidential and protected with bank-grade encryption.
         </div>
       </div>
 
@@ -421,7 +391,7 @@ export default function DashboardPage() {
                 Start for free, pay only when you file
               </h3>
               <p className="text-xs text-slate-600 mt-1 max-w-xl leading-relaxed">
-                Automated plan selection, AI tax regime optimizer (Old vs New), post-filing ITD notice assistance, and maximum refund guarantee!
+                Compare preparation plans and request a quote for complex returns.
               </p>
             </div>
           </div>
@@ -441,18 +411,12 @@ export default function DashboardPage() {
       {/* ============================================================ */}
       <div className="pt-8 border-t border-slate-200 text-[11px] text-slate-400 leading-relaxed space-y-3">
         <p>
-          NexTax (OFS Taxation) is an electronic tax preparation platform integrated with developer API infrastructure. E-filing services and data synchronization are executed via Sandbox.co.in API protocols.
+          {BRAND_NAME} helps you prepare and review your return. Filing options depend on provider availability.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
           <div className="flex items-center gap-4 text-slate-500">
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Terms of Use</Link>
-            <span>•</span>
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Privacy Policy</Link>
-            <span>•</span>
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Security Standards</Link>
-          </div>
-          <div className="text-slate-400">
-            ISO 27001 Certified • SSL 256-bit Encryption
+            <Link href="/trust" className="hover:text-slate-800 transition-colors">Security and privacy</Link>
+            <Link href="/contact" className="hover:text-slate-800 transition-colors">Contact support</Link>
           </div>
         </div>
       </div>
@@ -461,251 +425,56 @@ export default function DashboardPage() {
       {/* 5. INTERACTIVE MODALS                                        */}
       {/* ============================================================ */}
 
-      {/* Modal A: Know More About Steps */}
-      <AnimatePresence>
-        {stepsModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative"
+      <dialog
+        ref={filingGuide}
+        aria-labelledby="filing-guide-title"
+        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl backdrop:bg-black/50 sm:p-8"
+      >
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h2 id="filing-guide-title" className="text-xl font-bold">ITR Filing Guide</h2>
+          <form method="dialog">
+            <button
+              type="submit"
+              aria-label="Close filing guide"
+              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
             >
-              <button
-                onClick={() => setStepsModalOpen(false)}
-                className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </form>
+        </div>
+
+        <ol className="space-y-2">
+          {filingGuideSteps.map((step, index) => (
+            <li key={step.href}>
+              <Link
+                href={step.href}
+                onNavigate={() => filingGuide.current?.close()}
+                aria-current={index === currentStep ? 'step' : undefined}
+                className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${
+                  index === currentStep
+                    ? 'border-indigo-300 bg-indigo-50 hover:bg-indigo-100'
+                    : 'border-slate-200 hover:bg-slate-50'
+                }`}
               >
-                <X className="w-5 h-5" />
-              </button>
+                <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-xs font-bold">
+                  {index + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  {index === currentStep && (
+                    <span className="mb-0.5 block text-xs font-semibold text-indigo-700">
+                      {isFiled ? 'Check filing status' : 'Next step'}
+                    </span>
+                  )}
+                  <span className="block text-sm font-bold">{step.title}</span>
+                  <span className="mt-1 block text-xs leading-relaxed text-slate-600">{step.description}</span>
+                </span>
+                <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </dialog>
 
-              <h3 className="text-xl font-bold text-slate-900 mb-2">How ITR Filing Works in 3 Steps</h3>
-              <p className="text-xs text-slate-500 mb-6">
-                Our automated platform takes care of the math, compliance, and government e-filing for you.
-              </p>
-
-              <div className="space-y-4">
-                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100">
-                  <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                    1
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900">Link PAN & Pre-fill</h4>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Enter your PAN to instantly link your tax account and download your pre-filled salary & TDS data from the ITD.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                  <div className="w-8 h-8 rounded-xl bg-slate-800 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                    2
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900">Add Details & Optimize</h4>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Upload your Form 16 PDF in 1 click. Our engine calculates your 80C deductions, HRA, and recommends the best tax regime (Old vs New).
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-100">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                    3
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-900">File ITR & e-Verify</h4>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Review your calculation summary, submit directly to the Income Tax Department, and receive your official ITR-V acknowledgement.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end">
-                <Link
-                  href={currentCtaHref}
-                  onClick={() => setStepsModalOpen(false)}
-                  className="px-6 py-2.5 bg-indigo-600 text-white font-bold text-xs rounded-xl hover:bg-indigo-700 transition-colors"
-                >
-                  Start Filing Now
-                </Link>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Modal B: Step-by-Step Guide */}
-      <AnimatePresence>
-        {guideModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative"
-            >
-              <button
-                onClick={() => setGuideModalOpen(false)}
-                className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-xl bg-blue-500 text-white flex items-center justify-center">
-                  <Play className="w-5 h-5 fill-white ml-0.5" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">ITR Filing Quick Guide</h3>
-                  <p className="text-xs text-slate-500">2-minute interactive overview</p>
-                </div>
-              </div>
-
-              <div className="space-y-3 my-6">
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                  <span className="font-bold text-slate-800">📄 What documents do I need?</span>
-                  <p className="text-slate-600 mt-1">
-                    Only your PAN card and Form 16 PDF from your employer. If you had bank interest or capital gains, our system fetches them automatically.
-                  </p>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                  <span className="font-bold text-slate-800">⚖️ Old vs New Tax Regime?</span>
-                  <p className="text-slate-600 mt-1">
-                    You don&apos;t need to choose manually. NexTax runs your numbers simultaneously on both regimes and recommends the one that gives you maximum savings or higher refund.
-                  </p>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                  <span className="font-bold text-slate-800">🔒 Is my data safe?</span>
-                  <p className="text-slate-600 mt-1">
-                    Yes, all files are encrypted with 256-bit SSL and processed in compliance with ISO 27001 data center privacy standards.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => {
-                  setGuideModalOpen(false);
-                  router.push(currentCtaHref);
-                }}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs transition-colors"
-              >
-                Got it, take me to filing!
-              </button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Modal C: Book CA Expert */}
-      <AnimatePresence>
-        {expertModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative"
-            >
-              <button
-                onClick={() => {
-                  setExpertModalOpen(false);
-                  setExpertBooked(false);
-                }}
-                className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              {!expertBooked ? (
-                <div>
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
-                      <User className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-900">Book Dedicated CA Consultation</h3>
-                      <p className="text-xs text-slate-500">Chartered Accountant Tax Review</p>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-600 mb-6 leading-relaxed">
-                    A certified tax professional will review your documents, calculate capital gains, and maximize your tax deductions.
-                  </p>
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setExpertBooked(true);
-                    }}
-                    className="space-y-4"
-                  >
-                    <div>
-                      <label className="text-xs font-semibold text-slate-700 block mb-1.5">
-                        Your Mobile Number
-                      </label>
-                      <div className="relative">
-                        <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                        <input
-                          type="tel"
-                          placeholder="+91 98765 43210"
-                          value={expertForm.phone}
-                          onChange={(e) => setExpertForm({ ...expertForm, phone: e.target.value })}
-                          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-600 outline-none"
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-semibold text-slate-700 block mb-1.5">
-                        Preferred Call Slot
-                      </label>
-                      <select
-                        value={expertForm.slot}
-                        onChange={(e) => setExpertForm({ ...expertForm, slot: e.target.value })}
-                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-600 outline-none bg-white"
-                      >
-                        <option>Morning (10:00 AM - 1:00 PM)</option>
-                        <option>Afternoon (1:00 PM - 5:00 PM)</option>
-                        <option>Evening (5:00 PM - 8:00 PM)</option>
-                      </select>
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs transition-colors mt-2"
-                    >
-                      Confirm CA Callback Request
-                    </button>
-                  </form>
-                </div>
-              ) : (
-                <div className="text-center py-4 space-y-4">
-                  <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="w-8 h-8" />
-                  </div>
-                  <h3 className="text-lg font-bold text-slate-900">CA Consultation Requested!</h3>
-                  <p className="text-xs text-slate-600">
-                    Our tax expert will connect with you during your chosen slot (<strong>{expertForm.slot}</strong>) at <strong>{expertForm.phone || 'your registered number'}</strong>.
-                  </p>
-                  <button
-                    onClick={() => {
-                      setExpertModalOpen(false);
-                      setExpertBooked(false);
-                    }}
-                    className="px-6 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors"
-                  >
-                    Done
-                  </button>
-                </div>
-              )}
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

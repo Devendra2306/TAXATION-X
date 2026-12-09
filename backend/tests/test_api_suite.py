@@ -11,6 +11,7 @@ from app.config import Settings, settings
 from app.database import Base, get_db
 from app.main import app
 from app.models.user import User
+from app.models.document import Document
 from app.models.tax_profile import TaxProfile
 from app.models.tax_computation import TaxComputation
 from app.models.payment import Payment
@@ -86,7 +87,7 @@ def auth_headers(auth_user):
 def test_api_root_endpoint(client):
     res = client.get("/")
     assert res.status_code == 200
-    assert res.json() == {"message": "Welcome to OFS Taxation API"}
+    assert res.json() == {"message": "Welcome to TAXVA BUSINESS SOLUTION PRIVATE LIMITED API"}
 
 
 def test_api_health_endpoint(client):
@@ -269,7 +270,8 @@ def test_profile_save_and_retrieve(client, auth_headers):
     assert data["employer_name"] == "Apex Technologies India"
 
 
-def test_profile_export_json_validations_and_export(client, auth_headers, auth_user, db_session):
+def test_profile_export_json_validations_and_export(client, auth_headers, auth_user, db_session, record_payment):
+    record_payment(db_session, auth_user.id, "2026-27")
     # 1. Missing assessment year in query parameter
     res1 = client.get("/api/profile/export-json", headers=auth_headers)
     assert res1.status_code == 422
@@ -323,6 +325,10 @@ def test_profile_export_json_validations_and_export(client, auth_headers, auth_u
     assert "ITR" in itr_json
     assert itr_json["ITR"]["ITR1"]["Form_ITR1"]["AssessmentYear"] == "2026"
     assert itr_json["ITR"]["ITR1"]["PersonalInfo"]["PAN"] == "ABCDE1234F"
+
+    different_year = client.get("/api/profile/export-json?assessment_year=2025-26", headers=auth_headers)
+    assert different_year.status_code == 402
+    assert "2025-26" in different_year.json()["detail"]
 
 
 # ==============================================================================
@@ -398,13 +404,10 @@ def test_chat_with_mocked_gemini_model(client):
 
 def test_payment_initiate_success(client, auth_headers):
     payload = {
-        "amount": 499.0,
-        "productinfo": "ITR-1 Assisted E-Filing Plan",
+        "plan_id": "salaried",
+        "assessment_year": "2026-27",
         "firstname": "Devendra",
-        "email": "devendra@ofstax.in",
         "phone": "9876543210",
-        "surl": "https://example.com/checkout",
-        "furl": "https://example.com/checkout",
     }
     res = client.post("/api/payment/initiate", headers=auth_headers, json=payload)
     assert res.status_code == 200
@@ -414,25 +417,62 @@ def test_payment_initiate_success(client, auth_headers):
     assert data["txnid"].startswith("OFS_")
     assert "action_url" in data
     assert "params" in data
-    assert data["params"]["amount"] == "499.00"
+    assert data["params"]["amount"] == "497.00"
     assert data["params"]["surl"] == f"{settings.BACKEND_URL.rstrip('/')}/api/payment/callback/success"
     assert data["params"]["furl"] == f"{settings.BACKEND_URL.rstrip('/')}/api/payment/callback/failure"
 
 
-def test_payment_initiate_invalid_amount(client, auth_headers):
+def test_payment_initiate_rejects_client_amount(client, auth_headers):
     payload = {
-        "amount": -50.0,
-        "productinfo": "Invalid Plan"
+        "plan_id": "expert",
+        "assessment_year": "2026-27",
+        "amount": 4718
     }
     res = client.post("/api/payment/initiate", headers=auth_headers, json=payload)
     assert res.status_code == 422
+
+
+@pytest.mark.parametrize(("plan_id", "live", "year"), [
+    (None, True, "2026-27"),
+    ("salaried", True, "2025-26"),
+    ("guidance_call", True, "2026-27"),
+    ("salaried", False, "2026-27"),
+])
+def test_filing_requires_a_live_paid_filing_plan_for_that_year(
+    client, auth_headers, auth_user, db_session, record_payment, plan_id, live, year,
+):
+    db_session.add(TaxProfile(user_id=auth_user.id, gross_salary=1000000, pan="ABCDE1234F"))
+    db_session.commit()
+    if plan_id:
+        record_payment(db_session, auth_user.id, year, plan_id=plan_id, live=live)
+
+    with patch("app.services.eri_service.submit_itr") as submit:
+        result = client.post("/api/itr/submit", headers=auth_headers, json={"assessment_year": "2026-27"})
+        assert result.status_code == 402
+        submit.assert_not_called()
+
+    result = client.get("/api/profile/export-json?assessment_year=2026-27", headers=auth_headers)
+    assert result.status_code == 402
+    access = client.get("/api/payment/filing-access?assessment_year=2026-27", headers=auth_headers)
+    assert access.json() == {"txnid": None}
+
+
+def test_filing_access_uses_the_signed_in_account(client, auth_headers, auth_user, db_session, record_payment):
+    other_user = User(email="paid@example.com", full_name="Paid User", hashed_password="unused")
+    db_session.add(other_user)
+    db_session.commit()
+    record_payment(db_session, other_user.id, "2026-27")
+    url = "/api/payment/filing-access?assessment_year=2026-27"
+    assert client.get(url, headers=auth_headers).json() == {"txnid": None}
+    payment = record_payment(db_session, auth_user.id, "2026-27", plan_id="expert")
+    assert client.get(url, headers=auth_headers).json() == {"txnid": payment.txnid}
 
 
 def test_removed_payment_simulator_leaves_payment_pending(client, auth_headers):
     init_res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
-        json={"amount": 999.0, "productinfo": "Premium Plan"}
+        json={"plan_id": "expert", "assessment_year": "2026-27"}
     )
     assert init_res.status_code == 200
     txnid = init_res.json()["txnid"]
@@ -453,7 +493,7 @@ def test_payment_initiate_requires_credentials(client, auth_headers, db_session,
     res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
-        json={"amount": 499.0, "productinfo": "Plan A"},
+        json={"plan_id": "salaried", "assessment_year": "2026-27"},
     )
     assert res.status_code == 503
     assert db_session.query(Payment).count() == 0
@@ -484,15 +524,16 @@ def test_payment_status_is_private_and_identifies_legacy_simulation(client, auth
 
 
 @pytest.mark.parametrize(("hash_valid", "amount", "expected_status"), [
-    (True, "499.00", "success"),
-    (False, "499.00", "pending"),
+    (True, "497.00", "success"),
+    (False, "497.00", "pending"),
     (True, "999.00", "pending"),
 ])
-def test_payment_callback_success_redirect(client, auth_headers, hash_valid, amount, expected_status):
+def test_payment_callback_success_redirect(client, auth_headers, hash_valid, amount, expected_status, monkeypatch):
+    monkeypatch.setattr(settings, "PAYU_ENV", "prod")
     init_res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
-        json={"amount": 499.0, "productinfo": "Plan A"}
+        json={"plan_id": "salaried", "assessment_year": "2026-27"}
     )
     txnid = init_res.json()["txnid"]
 
@@ -500,7 +541,7 @@ def test_payment_callback_success_redirect(client, auth_headers, hash_valid, amo
         "txnid": txnid,
         "status": "success",
         "amount": amount,
-        "productinfo": "Plan A",
+        "productinfo": init_res.json()["params"]["productinfo"],
         "mihpayid": "PAYU_MIHPAYID_12345",
         "mode": "CC",
         "bank_ref_num": "BANK_REF_987"
@@ -522,7 +563,7 @@ def test_payment_callback_failure_redirect(client, auth_headers, db_session):
     init_res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
-        json={"amount": 499.0, "productinfo": "Plan A"}
+        json={"plan_id": "salaried", "assessment_year": "2026-27"}
     )
     txnid = init_res.json()["txnid"]
 
@@ -617,7 +658,112 @@ def test_upload_form16_corrupted_pdf(client, auth_headers):
             files={"file": ("corrupt.pdf", pdf_file, "application/pdf")}
         )
         assert res.status_code == 422
-        assert "failed to parse pdf data" in res.json()["detail"].lower()
+        assert "not a readable pdf" in res.json()["detail"].lower()
+
+
+def test_single_form16_size_limit(client, auth_headers, monkeypatch):
+    monkeypatch.setattr("app.routers.upload.MAX_PDF_BYTES", 12)
+    with patch("app.routers.upload.extract_form16_data") as parser:
+        response = client.post(
+            "/api/upload/form16",
+            headers=auth_headers,
+            files={"file": ("large.pdf", b"%PDF-1.4 abcdef", "application/pdf")},
+        )
+        assert response.status_code == 413
+        parser.assert_not_called()
+
+
+def test_form16_parser_keeps_personal_fields_out_of_logs(tmp_path, caplog):
+    from app.parsing.form16 import extract_form16_data
+
+    document = tmp_path / "sample.pdf"
+    document.touch()
+    fields = {"gross_salary": 1275432.0, "pan": "AAAPA0000A"}
+    with patch("app.parsing.form16.extract_raw_text_from_pdf", return_value=("sample", None)):
+        with patch("app.parsing.form16.parse_form16_regex", return_value=fields):
+            with caplog.at_level("INFO", logger="app.parsing.form16"):
+                assert extract_form16_data(str(document)) == fields
+
+    assert "from Form 16" in caplog.text
+    assert fields["pan"] not in caplog.text
+    assert str(fields["gross_salary"]) not in caplog.text
+
+
+def _form16_text(tan, employer, salary, tds, pan="ABCPD1234E", year="2026-27"):
+    return f"""Form No. 16
+Part A
+Employer Name
+{employer}
+TAN: {tan}
+Employee PAN: {pan}
+Assessment Year: {year}
+Total (Rs.) {salary} {tds} {tds}
+Part B
+Reported total amount of salary received from other employer(s) 999999
+3. Total amount of salary received from current employer [1(d)-2(i)] {salary}
+Net Tax Payable 999999
+"""
+
+
+def _form16_pdf(name, data):
+    return ("files", (name, b"%PDF-1.4\n" + data, "application/pdf"))
+
+
+def test_form16_batch_combines_employers_and_keeps_manual_adjustments(client, auth_headers, auth_user, db_session):
+    db_session.add(TaxProfile(user_id=auth_user.id, other_income=1000, deductions_80c=15000))
+    db_session.commit()
+    files = [_form16_pdf("first.pdf", b"one"), _form16_pdf("second.PDF", b"two")]
+    extracted = [
+        (_form16_text("AAAA12345A", "First Employer", "350000.25", "8000.10"), None),
+        (_form16_text("BBBB12345B", "Second Employer", "450000.50", "12000.20"), None),
+    ]
+
+    with patch("app.routers.upload.current_assessment_year", return_value="2026-27"), patch(
+        "app.parsing.form16_employer.extract_raw_text_from_pdf", side_effect=extracted + list(reversed(extracted)),
+    ):
+        response = client.post("/api/upload/form16/batch", files=files, headers=auth_headers)
+        assert response.status_code == 200, response.text
+        draft = response.json()
+        assert draft["parsed_data"]["gross_salary"] == 800000.75
+        assert draft["parsed_data"]["tds_deducted"] == 20000.30
+        assert draft["parsed_data"]["other_income"] == 1000
+        assert draft["parsed_data"]["deductions_80c"] == 15000
+        assert [employer["employer_name"] for employer in draft["employers"]] == ["First Employer", "Second Employer"]
+
+        edit = client.post("/api/profile", json={"gross_salary": 810000}, headers=auth_headers)
+        assert edit.status_code == 200
+        retried = client.post("/api/upload/form16/batch", files=list(reversed(files)), headers=auth_headers)
+        assert retried.status_code == 200
+        assert retried.json()["parsed_data"]["gross_salary"] == 810000
+        assert db_session.query(Document).filter_by(user_id=auth_user.id).count() == 2
+
+    with patch("app.routers.profile.current_assessment_year", return_value="2026-27"):
+        saved = client.get("/api/profile", headers=auth_headers).json()
+    assert saved["form16_employers"] == draft["employers"]
+    wrong_year = client.post("/api/tax/compute", json={"assessment_year": "2025-26"}, headers=auth_headers)
+    assert wrong_year.status_code == 422
+
+
+@pytest.mark.parametrize(("second_text", "second_bytes", "error"), [
+    (_form16_text("BBBB12345B", "Second Employer", "400000", "10000", year="2025-26"), b"two", "AY 2026-27"),
+    (_form16_text("BBBB12345B", "Second Employer", "400000", "10000", pan="BBBPB1234E"), b"two", "same employee PAN"),
+    (_form16_text("AAAA12345A", "First Employer", "400000", "10000"), b"two", "same employer TAN"),
+    ("", b"one", "duplicates another PDF"),
+    (_form16_text("BBBB12345B", "Second Employer", "400000", "10000").replace("current employer", "all employers"), b"two", "current employer in Part B"),
+])
+def test_invalid_form16_batch_keeps_existing_profile(client, auth_headers, auth_user, db_session, second_text, second_bytes, error):
+    db_session.add(TaxProfile(user_id=auth_user.id, gross_salary=100000))
+    db_session.commit()
+    files = [_form16_pdf("first.pdf", b"one"), _form16_pdf("second.pdf", second_bytes)]
+    first_text = _form16_text("AAAA12345A", "First Employer", "350000", "8000")
+    with patch("app.routers.upload.current_assessment_year", return_value="2026-27"), patch(
+        "app.parsing.form16_employer.extract_raw_text_from_pdf", side_effect=[(first_text, None), (second_text, None)],
+    ):
+        response = client.post("/api/upload/form16/batch", files=files, headers=auth_headers)
+    assert response.status_code == 422, response.text
+    assert error in response.json()["detail"]
+    assert client.get("/api/profile", headers=auth_headers).json()["gross_salary"] == 100000
+    assert db_session.query(Document).filter_by(user_id=auth_user.id).count() == 0
 
 
 # ==============================================================================

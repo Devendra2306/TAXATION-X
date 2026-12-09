@@ -6,6 +6,7 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 import os
 import logging
+from urllib.parse import urlsplit
 
 # Configure logging
 logging.basicConfig(
@@ -26,6 +27,7 @@ if os.getenv("SENTRY_DSN"):
     except ImportError:
         logger.warning("sentry-sdk is not installed, skipping Sentry initialization.")
 
+from .config import settings
 from .database import engine
 from . import models
 from .routers import auth, upload, chat, profile, itr, payment
@@ -42,7 +44,7 @@ except Exception as e:
 check_and_log_unverified_endpoints()
 
 app = FastAPI(
-    title="OFS Taxation Platform API",
+    title=f"{settings.PROJECT_NAME} API",
     description="API for the ITR Filing Platform and WhatsApp Bot",
     version="1.0.0",
 )
@@ -69,15 +71,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 app.add_middleware(SecurityHeadersMiddleware)
 
 # --- CORS (tightened — only allow known domains, no wildcard regex) ---
-origins = [
+origins = {
     "http://localhost:3000",
     "https://taxation-x.vercel.app",
     "https://nextaxx3.vercel.app",
-]
+}
+frontend_url = urlsplit(settings.FRONTEND_URL)
+if frontend_url.scheme in {"http", "https"} and frontend_url.netloc and frontend_url.username is None:
+    origins.add(f"{frontend_url.scheme}://{frontend_url.netloc}")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=sorted(origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -85,7 +90,7 @@ app.add_middleware(
 
 @app.get("/")
 async def root():
-    return {"message": "Welcome to OFS Taxation API"}
+    return {"message": f"Welcome to {settings.PROJECT_NAME} API"}
 
 @app.get("/health")
 async def health_check():

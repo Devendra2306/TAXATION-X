@@ -81,9 +81,9 @@ export default function OptimizerPage() {
         </Link>
       </div>
 
-      <div className="bg-gradient-to-br from-indigo-500 to-cyan-400 rounded-3xl p-8 text-white flex flex-col md:flex-row items-center gap-8 shadow-xl shadow-indigo-500/10">
+      <div className="bg-gradient-to-br from-brand-deep to-brand-blue rounded-3xl p-8 text-white flex flex-col md:flex-row items-center gap-8 shadow-xl shadow-indigo-500/10">
         <div className="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center shrink-0 backdrop-blur-md border border-white/30">
-          <TrendingUp size={40} className="text-white" />
+          <TrendingUp size={40} className="text-brand-orange-light" />
         </div>
         <div className="flex-1 text-center md:text-left">
           <h2 className="text-2xl font-bold mb-2">You can save ₹{totalPossibleSavings.toLocaleString('en-IN')} more!</h2>

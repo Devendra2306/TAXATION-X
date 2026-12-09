@@ -3,11 +3,14 @@ import pytest
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
+from app.models.api_usage import ApiUsageLog
 from app.models.user import User
+from app.models.payment import Payment, PaymentOrder
 from app.models.tax_profile import TaxProfile
 from app.models.tax_computation import TaxComputation
 from app.models.filing import Filing, FilingStatus
@@ -23,7 +26,7 @@ TEST_POSTGRES_URL = os.getenv("TEST_POSTGRES_URL")
     reason="TEST_POSTGRES_URL environment variable is not set; skipping live PostgreSQL concurrency test. "
            "Run with: TEST_POSTGRES_URL=postgresql://postgres:postgrespassword@localhost:5432/ofs_tax"
 )
-def test_postgres_concurrent_first_submits_only_call_sandbox_once():
+def test_postgres_concurrent_first_submits_only_call_sandbox_once(record_payment):
     """
     Live PostgreSQL Concurrency Test:
     Locking is designed for PostgreSQL via SELECT FOR UPDATE and database-level UniqueConstraint.
@@ -32,7 +35,10 @@ def test_postgres_concurrent_first_submits_only_call_sandbox_once():
     assessment year serialize correctly on PostgreSQL, resulting in EXACTLY ONE upstream Sandbox call
     and ONE Filing row in PostgreSQL. Available locally and in CI via TEST_POSTGRES_URL.
     """
-    engine = create_engine(TEST_POSTGRES_URL, pool_size=10, max_overflow=5)
+    url = make_url(TEST_POSTGRES_URL)
+    if url.drivername in {"postgres", "postgresql"}:
+        url = url.set(drivername="postgresql+psycopg")
+    engine = create_engine(url, pool_size=10, max_overflow=5)
     TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
 
@@ -47,6 +53,10 @@ def test_postgres_concurrent_first_submits_only_call_sandbox_once():
         setup_session.query(Filing).filter(Filing.user_id == existing_user.id).delete()
         setup_session.query(TaxComputation).filter(TaxComputation.user_id == existing_user.id).delete()
         setup_session.query(TaxProfile).filter(TaxProfile.user_id == existing_user.id).delete()
+        setup_session.query(ApiUsageLog).filter(ApiUsageLog.user_id == existing_user.id).delete()
+        payment_ids = select(Payment.id).where(Payment.user_id == existing_user.id)
+        setup_session.query(PaymentOrder).filter(PaymentOrder.payment_id.in_(payment_ids)).delete()
+        setup_session.query(Payment).filter(Payment.user_id == existing_user.id).delete()
         setup_session.query(User).filter(User.id == existing_user.id).delete()
         setup_session.commit()
 
@@ -77,6 +87,7 @@ def test_postgres_concurrent_first_submits_only_call_sandbox_once():
     setup_session.add(computation)
     setup_session.commit()
     computation_id = computation.id
+    record_payment(setup_session, user_id, ay)
     setup_session.close()
 
     call_count = 0
@@ -133,6 +144,10 @@ def test_postgres_concurrent_first_submits_only_call_sandbox_once():
     verify_session.query(Filing).filter(Filing.user_id == user_id).delete()
     verify_session.query(TaxComputation).filter(TaxComputation.user_id == user_id).delete()
     verify_session.query(TaxProfile).filter(TaxProfile.user_id == user_id).delete()
+    verify_session.query(ApiUsageLog).filter(ApiUsageLog.user_id == user_id).delete()
+    payment_ids = select(Payment.id).where(Payment.user_id == user_id)
+    verify_session.query(PaymentOrder).filter(PaymentOrder.payment_id.in_(payment_ids)).delete()
+    verify_session.query(Payment).filter(Payment.user_id == user_id).delete()
     verify_session.query(User).filter(User.id == user_id).delete()
     verify_session.commit()
     verify_session.close()
