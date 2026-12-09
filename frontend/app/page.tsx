@@ -11,6 +11,7 @@ import { PublicFooter } from '@/components/PublicFooter';
 import { PublicHeader } from '@/components/PublicHeader';
 import { BRAND_NAME } from '@/lib/brand';
 import { serviceInquiryHref } from '@/lib/marketing';
+import fullLogo from '@/public/taxva-logo.jpeg';
 
 const calculators = [
   { title: 'Income tax', detail: 'Compare the old and new regimes', href: '/tax-calculator' },
@@ -82,12 +83,10 @@ export default function LandingPage() {
           <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[1.35fr_1fr] lg:items-center lg:gap-16 lg:py-20">
             <div>
               <Image
-                src="/taxva-logo.jpeg"
+                src={fullLogo}
                 alt="TAXVA Tax & Compliance Services — टैक्स का टेंशन? TAXVA है ना!"
-                width={1600}
-                height={800}
-                sizes="(max-width: 639px) 208px, 248px"
                 loading="eager"
+                unoptimized
                 className="mb-8 h-auto w-52 rounded-xl sm:w-62"
               />
               <h1 id="home-title" className="max-w-2xl text-4xl leading-[1.08] font-extrabold tracking-tight sm:text-5xl lg:text-[3.5rem] xl:text-6xl">
