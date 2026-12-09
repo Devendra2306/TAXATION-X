@@ -67,6 +67,9 @@ def get_optional_current_user(token: str = Depends(oauth2_scheme_optional), db: 
 @router.post("/register", response_model=schemas.UserOut)
 @limiter.limit("3/minute")
 def register_user(request: Request, user: schemas.UserCreate, db: Session = Depends(get_db)):
+    if len(user.password) < 8 or len(user.password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=422, detail="Use at least 8 characters and at most 72 UTF-8 bytes for your password.")
+
     db_user = db.query(models.User).filter(models.User.email == user.email).first()
     if db_user:
         raise HTTPException(status_code=400, detail="Email already registered")

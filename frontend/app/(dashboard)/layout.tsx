@@ -171,7 +171,7 @@ export default function DashboardLayout({
 
         <div className="p-4 border-t border-border">
           <div onClick={handleLogout} className="flex items-center gap-3 p-3 rounded-xl bg-muted/60 hover:bg-muted transition-colors cursor-pointer group">
-            <div className="h-9 w-9 rounded-full bg-gradient-to-br from-primary to-[hsl(260,80%,58%)] flex items-center justify-center text-xs font-bold text-white shadow-md shadow-primary/25">
+            <div className="h-9 w-9 rounded-full bg-gradient-to-br from-primary to-brand-blue flex items-center justify-center text-xs font-bold text-white shadow-md shadow-primary/25">
               {userInitials}
             </div>
             <div className="flex flex-col flex-1 min-w-0">
@@ -282,7 +282,7 @@ export default function DashboardLayout({
             {/* AI Tax Assistant Pill / Button */}
             <Link 
               href="/chat" 
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200/70 hover:border-indigo-300 text-indigo-700 transition-all text-xs font-semibold shadow-xs hover:shadow-sm"
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-50 to-orange-50 border border-indigo-200/70 hover:border-indigo-300 text-indigo-700 transition-all text-xs font-semibold shadow-xs hover:shadow-sm"
               title="Ask AI Tax Assistant"
             >
               <Sparkles className="h-4 w-4 text-amber-500 shrink-0" />

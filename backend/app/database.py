@@ -1,15 +1,19 @@
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import sessionmaker
 from .config import settings
 
-# SQLite requires specific arguments for FastAPI
-if settings.DATABASE_URL.startswith("sqlite"):
+database_url = make_url(settings.DATABASE_URL)
+if database_url.drivername in {"postgres", "postgresql"}:
+    database_url = database_url.set(drivername="postgresql+psycopg")
+
+if database_url.get_backend_name() == "sqlite":
     engine = create_engine(
-        settings.DATABASE_URL, connect_args={"check_same_thread": False}
+        database_url, connect_args={"check_same_thread": False}
     )
 else:
-    engine = create_engine(settings.DATABASE_URL)
+    engine = create_engine(database_url, pool_pre_ping=True)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

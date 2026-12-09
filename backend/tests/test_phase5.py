@@ -37,7 +37,7 @@ def db_session():
 
 
 @pytest.fixture
-def sample_user(db_session):
+def sample_user(db_session, record_payment):
     user = User(
         email="devendra@ofstax.in",
         full_name="Devendra Diwakar",
@@ -71,6 +71,7 @@ def sample_user(db_session):
     )
     db_session.add(computation)
     db_session.commit()
+    record_payment(db_session, user.id, "2025-26")
     return user
 
 
@@ -275,8 +276,7 @@ async def test_submit_refuses_when_capital_gains_present(db_session, sample_user
             db=db_session
         )
     assert exc_info.value.status_code == 422
-    assert "Capital gains detected" in exc_info.value.detail
-    assert "ITR-2" in exc_info.value.detail
+    assert "capital gains or losses" in exc_info.value.detail
 
 
 @pytest.mark.asyncio

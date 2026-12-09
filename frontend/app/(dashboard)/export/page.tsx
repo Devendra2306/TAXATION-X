@@ -41,27 +41,29 @@ export default function ExportPage() {
   // Taxpayer details from local storage
   const [pan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') || '' : ''));
   const [name] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
-  const [paymentSuccessTxnid, setPaymentSuccessTxnid] = useState<string | null>(null);
+  const [paymentSuccessTxnid, setPaymentSuccessTxnid] = useState<string | null>();
+  const [paymentCheckFailed, setPaymentCheckFailed] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-    const txnid = new URLSearchParams(window.location.search).get('txnid')
-      || localStorage.getItem('last_payment_txnid');
-    if (!token || !txnid) return;
+    if (!token) return;
 
     const controller = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-    fetch(`${apiUrl}/api/payment/status/${encodeURIComponent(txnid)}`, {
+    fetch(`${apiUrl}/api/payment/filing-access?assessment_year=${encodeURIComponent(CURRENT_ASSESSMENT_YEAR)}`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
     })
-      .then((response) => response.ok ? response.json() : null)
-      .then((payment) => {
-        if (!controller.signal.aborted && payment?.status === 'success') {
-          setPaymentSuccessTxnid(txnid);
-        }
+      .then((response) => {
+        if (!response.ok) throw new Error('Payment status is unavailable.');
+        return response.json();
       })
-      .catch(() => {});
+      .then(({ txnid }) => {
+        if (!controller.signal.aborted) setPaymentSuccessTxnid(txnid);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPaymentCheckFailed(true);
+      });
 
     return () => controller.abort();
   }, []);
@@ -115,7 +117,6 @@ export default function ExportPage() {
         },
         body: JSON.stringify({
           assessment_year: CURRENT_ASSESSMENT_YEAR,
-          tax_computation_id: 1,
           bank_account_id: 'PRIMARY_REFUND_ACC'
         })
       });
@@ -539,7 +540,15 @@ export default function ExportPage() {
       </AnimatePresence>
 
       {/* TWO FILING OPTIONS GRID (When not yet submitted) */}
-      {efileStatus === 'idle' && (
+      {efileStatus === 'idle' && !paymentSuccessTxnid && (
+        <div className="rounded-xl border border-border bg-white p-4 text-sm">
+          {paymentCheckFailed ? <p role="alert">Unable to check payment status. Reload to try again.</p> :
+            paymentSuccessTxnid === undefined ? <p role="status">Checking your filing payment?</p> : (
+              <p>A verified filing-plan payment is required to file or export. <Link href="/select-plan" className="font-semibold text-primary underline">Go to checkout</Link></p>
+            )}
+        </div>
+      )}
+      {efileStatus === 'idle' && paymentSuccessTxnid && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
           {/* Card A: 1-Click Direct e-Filing (Recommended) */}
           <div className="bg-gradient-to-b from-indigo-50/60 via-white to-white rounded-3xl border-2 border-indigo-600/30 hover:border-indigo-600 p-6 sm:p-8 shadow-sm flex flex-col justify-between relative transition-all">

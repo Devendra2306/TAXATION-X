@@ -240,8 +240,9 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
     to everify_pending upon successful upstream response.
     """
     import httpx
-    from app.routers.profile import export_itr_json
+    from app.routers.profile import build_itr_json
     from app.models.tax_profile import TaxProfile
+    from app.services.filing_payment import require_filing_payment
 
     user_lock = get_filing_lock(current_user.id, request.assessment_year)
     with user_lock:
@@ -255,12 +256,13 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
             .filter(Filing.user_id == current_user.id, Filing.assessment_year == request.assessment_year)
             .first()
         )
-        if not filing:
+        new_filing = filing is None
+        if new_filing:
+            require_filing_payment(db, current_user.id, request.assessment_year)
             try:
                 filing = Filing(
                     user_id=current_user.id,
                     assessment_year=request.assessment_year,
-                    tax_computation_id=request.tax_computation_id,
                     status=FilingStatus.DRAFT.value
                 )
                 db.add(filing)
@@ -335,12 +337,15 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
                 detail=f"Filing cannot be submitted in '{filing.status}' status."
             )
 
+        if not new_filing:
+            require_filing_payment(db, current_user.id, request.assessment_year)
+
         # 5. Check ITR-1 statutory eligibility before proceeding
         total_income = float(profile.gross_salary or 0) + float(profile.other_income or 0) + float(profile.capital_gains or 0)
-        if (profile.capital_gains or 0) > 0:
+        if profile.capital_gains:
             raise HTTPException(
                 status_code=422,
-                detail="ITR-1 is not applicable: Capital gains detected. Assessee must file using ITR-2."
+                detail="This filing flow does not cover capital gains or losses."
             )
         if total_income > 5000000:
             raise HTTPException(
@@ -349,7 +354,7 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
             )
 
         # 6. Generate and validate the official ITR schema JSON payload with assessment_year
-        itr_json_payload = export_itr_json(assessment_year=request.assessment_year, db=db, current_user=current_user)
+        itr_json_payload = build_itr_json(request.assessment_year, db, current_user)
         try:
             validation_errors = eri_service.validate_itr1_schema(itr_json_payload, expected_ay=request.assessment_year)
         except FileNotFoundError as e:
@@ -362,8 +367,6 @@ async def submit_tax_return(request: FilingRequest, current_user: User = Depends
             )
 
         filing.set_itr_data(itr_json_payload)
-        if request.tax_computation_id:
-            filing.tax_computation_id = request.tax_computation_id
 
         # 7. Transition to SUBMITTING before invoking external Sandbox network call
         filing.status = FilingStatus.SUBMITTING.value

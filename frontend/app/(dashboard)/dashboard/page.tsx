@@ -415,11 +415,8 @@ export default function DashboardPage() {
         </p>
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
           <div className="flex items-center gap-4 text-slate-500">
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Terms of Use</Link>
-            <span>•</span>
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Privacy Policy</Link>
-            <span>•</span>
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Security Standards</Link>
+            <Link href="/trust" className="hover:text-slate-800 transition-colors">Security and privacy</Link>
+            <Link href="/contact" className="hover:text-slate-800 transition-colors">Contact support</Link>
           </div>
         </div>
       </div>

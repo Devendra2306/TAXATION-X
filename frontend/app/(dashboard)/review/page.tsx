@@ -21,7 +21,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { initiatePayUCheckout } from '@/lib/payu';
+import { formatPrice, initiatePayUCheckout, usePaymentPlans } from '@/lib/payu';
 import { hasCapitalGainsOrLosses, investmentQuoteHref } from '@/lib/filing-price';
 import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
 import { useTaxEstimate } from '@/lib/tax-estimate';
@@ -38,6 +38,30 @@ const formatImportedAmount = (amount: number) => `₹ ${amount.toLocaleString('e
 
 export default function TaxSummaryReviewPage() {
   const { result, error: estimateError, refresh } = useTaxEstimate();
+  const { plans, error: priceError } = usePaymentPlans();
+  const [guidancePaymentConfirmed, setGuidancePaymentConfirmed] = useState(false);
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const txnid = query.get('txnid');
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+    if (query.get('payment') !== 'success' || !txnid || !token) return;
+
+    const controller = new AbortController();
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    fetch(`${apiUrl}/api/payment/status/${encodeURIComponent(txnid)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payment) => {
+        if (!controller.signal.aborted && payment?.status === 'success' && payment.plan_id === 'guidance_call') {
+          setGuidancePaymentConfirmed(true);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   // User & Tax Profile State
   const [userName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_name') || 'Taxpayer' : 'Taxpayer'));
   const [profileData, setProfileData] = useState(() => {
@@ -105,8 +129,7 @@ export default function TaxSummaryReviewPage() {
     setExpertPaymentError('');
     try {
       await initiatePayUCheckout({
-        amount: 4718,
-        productinfo: 'Expert Tax Filing Assistance',
+        planId: 'expert',
         firstname: userName.split(' ')[0] || 'Taxpayer',
       });
     } catch (err) {
@@ -120,8 +143,7 @@ export default function TaxSummaryReviewPage() {
     setLiveCallPaymentError('');
     try {
       await initiatePayUCheckout({
-        amount: 236,
-        productinfo: 'Live Filing Guidance Call (30 min)',
+        planId: 'guidance_call',
         firstname: userName.split(' ')[0] || 'Taxpayer',
       });
     } catch (err) {
@@ -286,6 +308,11 @@ export default function TaxSummaryReviewPage() {
       {/* ============================================================ */}
       {/* 3. MAIN SUMMARY HERO BOX + RIGHT EXPERT CARDS                */}
       {/* ============================================================ */}
+      {guidancePaymentConfirmed && (
+        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+          PayU confirmed your guidance session payment. <Link href="/contact" className="font-semibold underline">Contact support</Link> to arrange your session.
+        </p>
+      )}
       {form16Employers.length > 0 && (
         <section aria-labelledby="form16-source-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 id="form16-source-heading" className="font-bold text-slate-900">Form 16 figures by employer</h2>
@@ -755,16 +782,12 @@ export default function TaxSummaryReviewPage() {
       {/* ============================================================ */}
       <div className="pt-6 border-t border-slate-200 text-[11px] text-slate-400 leading-relaxed space-y-3">
         <p>
-          {BRAND_NAME} is an electronic tax preparation platform integrated with developer API infrastructure. E-filing services and data synchronization are executed via Sandbox.co.in API protocols.
+          Check your income, deductions, and taxes paid before continuing. Filing options depend on provider availability.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
           <div className="flex items-center gap-4 text-slate-500">
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Terms of Use</Link>
-            <span>•</span>
-            <Link href="/trust" className="hover:text-slate-800 transition-colors">Privacy Policy</Link>
-          </div>
-          <div className="text-slate-400">
-            ISO 27001 Certified • SSL Certified Site 256-bit encryption
+            <Link href="/trust" className="hover:text-slate-800 transition-colors">Security and privacy</Link>
+            <Link href="/contact" className="hover:text-slate-800 transition-colors">Contact support</Link>
           </div>
         </div>
       </div>
@@ -1050,44 +1073,9 @@ export default function TaxSummaryReviewPage() {
                         <span>Awesome! You have saved ₹ 5,998 ! 🎊</span>
                       </div>
 
-                      <div className="space-y-3 text-xs text-slate-600">
-                        <div className="flex justify-between">
-                          <span>Plan Amount</span>
-                          <span className="font-mono font-bold text-slate-900">₹ 9,997</span>
-                        </div>
-
-                        <div className="flex justify-between items-center text-emerald-600 font-medium">
-                          <div className="flex items-center gap-1.5">
-                            <span>Coupon</span>
-                            <span className="font-mono font-bold bg-emerald-100/70 text-emerald-800 px-1.5 py-0.5 rounded text-[10px]">
-                              OFFERITR
-                            </span>
-                            <span className="text-[10px] text-slate-400 underline cursor-pointer ml-1">
-                              View/Edit
-                            </span>
-                          </div>
-                          <span className="font-mono font-bold">- ₹ 5,998</span>
-                        </div>
-
-                        <div className="flex justify-between items-center text-slate-500">
-                          <div className="flex items-center gap-1">
-                            <span>GST @18%</span>
-                            <span className="text-[10px] text-indigo-600 underline cursor-pointer">
-                              Learn More
-                            </span>
-                          </div>
-                          <span className="font-mono font-bold text-slate-800">₹ 719</span>
-                        </div>
-
-                        <div className="flex justify-between items-center pt-3 border-t border-slate-100 text-sm font-extrabold text-slate-900">
-                          <span>Amount to Pay</span>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-normal text-slate-400 line-through">
-                              ₹ 10,716
-                            </span>
-                            <span className="text-base text-indigo-600 font-mono">₹ 4,718</span>
-                          </div>
-                        </div>
+                      <div className="flex justify-between gap-2 pt-3 text-sm font-bold">
+                        <span>Total including GST</span>
+                        <span>{plans ? formatPrice(plans.expert.total) : 'Loading price?'}</span>
                       </div>
                     </div>
                   </div>
@@ -1095,10 +1083,10 @@ export default function TaxSummaryReviewPage() {
 
                 {/* Sticky Bottom Confirm Button */}
                 <div className="p-6 border-t border-slate-100 bg-white">
-                  {expertPaymentError && <p role="alert" className="mb-3 text-sm text-rose-700">{expertPaymentError}</p>}
+                  {(expertPaymentError || priceError) && <p role="alert" className="mb-3 text-sm text-rose-700">{expertPaymentError || priceError}</p>}
                   <button
                     onClick={handlePayExpert}
-                    disabled={isPayingExpert}
+                    disabled={isPayingExpert || !plans}
                     className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm shadow-lg shadow-indigo-600/25 transition-all text-center flex items-center justify-center gap-2"
                   >
                     {isPayingExpert ? (
@@ -1223,7 +1211,7 @@ export default function TaxSummaryReviewPage() {
                 </div>
 
                 {/* Sticky Bottom Payment Bar */}
-                {liveCallPaymentError && <p role="alert" className="px-6 pb-3 text-sm text-rose-700">{liveCallPaymentError}</p>}
+                {(liveCallPaymentError || priceError) && <p role="alert" className="px-6 pb-3 text-sm text-rose-700">{liveCallPaymentError || priceError}</p>}
                 <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-4">
                   <div>
                     <div className="text-[11px] text-slate-400">Amount to Pay</div>
@@ -1234,7 +1222,7 @@ export default function TaxSummaryReviewPage() {
 
                   <button
                     onClick={handlePayLiveCall}
-                    disabled={isPayingLiveCall}
+                    disabled={isPayingLiveCall || !plans}
                     className="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-600/20 transition-all shrink-0 flex items-center justify-center gap-2"
                   >
                     {isPayingLiveCall ? (
@@ -1242,7 +1230,7 @@ export default function TaxSummaryReviewPage() {
                         <Loader2 className="w-4 h-4 animate-spin" /> Processing...
                       </>
                     ) : (
-                      'Pay 236 & Book Live Filing'
+                      'Continue to PayU'
                     )}
                   </button>
                 </div>

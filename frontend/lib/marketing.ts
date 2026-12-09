@@ -1,5 +1,7 @@
 import { BRAND_NAME } from '@/lib/brand';
 
+export const SUPPORT_EMAIL = 'support@nextax.in';
+
 export function serviceInquiryHref(service: string) {
-  return `mailto:support@nextax.in?subject=${encodeURIComponent(`${BRAND_NAME} inquiry about ${service}`)}`;
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`${BRAND_NAME} inquiry about ${service}`)}`;
 }

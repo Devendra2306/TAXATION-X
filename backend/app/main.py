@@ -6,6 +6,7 @@ from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 import os
 import logging
+from urllib.parse import urlsplit
 
 # Configure logging
 logging.basicConfig(
@@ -70,15 +71,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 app.add_middleware(SecurityHeadersMiddleware)
 
 # --- CORS (tightened — only allow known domains, no wildcard regex) ---
-origins = [
+origins = {
     "http://localhost:3000",
     "https://taxation-x.vercel.app",
     "https://nextaxx3.vercel.app",
-]
+}
+frontend_url = urlsplit(settings.FRONTEND_URL)
+if frontend_url.scheme in {"http", "https"} and frontend_url.netloc and frontend_url.username is None:
+    origins.add(f"{frontend_url.scheme}://{frontend_url.netloc}")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=sorted(origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

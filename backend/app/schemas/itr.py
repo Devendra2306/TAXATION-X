@@ -14,7 +14,6 @@ class OTPVerify(BaseModel):
 
 class FilingRequest(BaseModel):
     assessment_year: str = Field(..., description="Assessment year in YYYY-YY format (e.g. '2026-27')")
-    tax_computation_id: int
     bank_account_id: Optional[str] = None
 
     @field_validator("assessment_year")

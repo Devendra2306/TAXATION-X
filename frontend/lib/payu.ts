@@ -1,13 +1,49 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { CURRENT_ASSESSMENT_YEAR } from './assessmentYear';
+
 /**
  * PayU India Payment Gateway Integration
  * Handles initiation and form submission for PayU checkout
  */
 
 export interface PayUPaymentPayload {
-  amount: number;
-  productinfo: string;
+  planId: keyof PaymentPlans;
   firstname?: string;
   phone?: string;
+}
+
+type FilingPrice = { base: number; discount: number; addon: number; gst: number; total: number };
+type PaymentPlans = {
+  salaried: FilingPrice;
+  salaried_with_planning: FilingPrice;
+  expert: { total: number };
+  guidance_call: { total: number };
+};
+
+const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+export const formatPrice = (amount: number) => `₹${amount.toLocaleString('en-IN')}`;
+
+export function usePaymentPlans() {
+  const [plans, setPlans] = useState<PaymentPlans>();
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${apiUrl}/api/payment/plans`, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error('Unable to load plan prices.');
+        return response.json();
+      })
+      .then(setPlans)
+      .catch(() => {
+        if (!controller.signal.aborted) setError('Unable to load plan prices. Reload the page to try again.');
+      });
+    return () => controller.abort();
+  }, []);
+
+  return { plans, error };
 }
 
 export interface PayUInitiateResponse {
@@ -18,7 +54,6 @@ export interface PayUInitiateResponse {
 }
 
 export async function initiatePayUCheckout(payload: PayUPaymentPayload): Promise<void> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
   
   // Get token if user is signed in
   let token: string | null = null;
@@ -38,8 +73,8 @@ export async function initiatePayUCheckout(payload: PayUPaymentPayload): Promise
     method: 'POST',
     headers,
     body: JSON.stringify({
-      amount: payload.amount,
-      productinfo: payload.productinfo,
+      plan_id: payload.planId,
+      assessment_year: CURRENT_ASSESSMENT_YEAR,
       firstname: payload.firstname || 'Taxpayer',
       phone: payload.phone || '9999999999',
     }),
@@ -47,15 +82,13 @@ export async function initiatePayUCheckout(payload: PayUPaymentPayload): Promise
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || 'Failed to initiate payment with PayU gateway');
+    throw new Error(typeof errorData.detail === 'string' ? errorData.detail : 'Unable to start PayU checkout.');
   }
 
   const data: PayUInitiateResponse = await response.json();
 
   if (typeof window !== 'undefined') {
     localStorage.setItem('last_payment_txnid', data.txnid);
-    localStorage.setItem('last_payment_amount', payload.amount.toString());
-    localStorage.setItem('last_payment_plan', payload.productinfo);
   }
 
   // Create dynamic form and submit to PayU

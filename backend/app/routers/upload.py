@@ -32,11 +32,15 @@ async def upload_form16(
     # Save uploaded file to a temporary location
     tmp_path = None
     try:
+        contents = await file.read(MAX_PDF_BYTES + 1)
+        if len(contents) > MAX_PDF_BYTES:
+            raise HTTPException(status_code=413, detail="The Form 16 PDF exceeds the 8 MB limit.")
+        if not contents.startswith(b"%PDF-"):
+            raise HTTPException(status_code=422, detail="The uploaded file is not a readable PDF.")
         suffix = os.path.splitext(file.filename)[1]
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            contents = await file.read()
-            tmp.write(contents)
             tmp_path = tmp.name
+            tmp.write(contents)
         
         # Parse PDF asynchronously in threadpool to prevent blocking the event loop
         parsed_data = await run_in_threadpool(extract_form16_data, tmp_path)
@@ -96,8 +100,8 @@ async def upload_form16(
         
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Unable to import the Form 16 PDF.") from exc
     finally:
         if tmp_path and os.path.exists(tmp_path):
             try:

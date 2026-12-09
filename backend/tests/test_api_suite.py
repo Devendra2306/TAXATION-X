@@ -270,7 +270,8 @@ def test_profile_save_and_retrieve(client, auth_headers):
     assert data["employer_name"] == "Apex Technologies India"
 
 
-def test_profile_export_json_validations_and_export(client, auth_headers, auth_user, db_session):
+def test_profile_export_json_validations_and_export(client, auth_headers, auth_user, db_session, record_payment):
+    record_payment(db_session, auth_user.id, "2026-27")
     # 1. Missing assessment year in query parameter
     res1 = client.get("/api/profile/export-json", headers=auth_headers)
     assert res1.status_code == 422
@@ -326,7 +327,7 @@ def test_profile_export_json_validations_and_export(client, auth_headers, auth_u
     assert itr_json["ITR"]["ITR1"]["PersonalInfo"]["PAN"] == "ABCDE1234F"
 
     different_year = client.get("/api/profile/export-json?assessment_year=2025-26", headers=auth_headers)
-    assert different_year.status_code == 400
+    assert different_year.status_code == 402
     assert "2025-26" in different_year.json()["detail"]
 
 
@@ -403,13 +404,10 @@ def test_chat_with_mocked_gemini_model(client):
 
 def test_payment_initiate_success(client, auth_headers):
     payload = {
-        "amount": 499.0,
-        "productinfo": "ITR-1 Assisted E-Filing Plan",
+        "plan_id": "salaried",
+        "assessment_year": "2026-27",
         "firstname": "Devendra",
-        "email": "devendra@ofstax.in",
         "phone": "9876543210",
-        "surl": "https://example.com/checkout",
-        "furl": "https://example.com/checkout",
     }
     res = client.post("/api/payment/initiate", headers=auth_headers, json=payload)
     assert res.status_code == 200
@@ -419,25 +417,62 @@ def test_payment_initiate_success(client, auth_headers):
     assert data["txnid"].startswith("OFS_")
     assert "action_url" in data
     assert "params" in data
-    assert data["params"]["amount"] == "499.00"
+    assert data["params"]["amount"] == "497.00"
     assert data["params"]["surl"] == f"{settings.BACKEND_URL.rstrip('/')}/api/payment/callback/success"
     assert data["params"]["furl"] == f"{settings.BACKEND_URL.rstrip('/')}/api/payment/callback/failure"
 
 
-def test_payment_initiate_invalid_amount(client, auth_headers):
+def test_payment_initiate_rejects_client_amount(client, auth_headers):
     payload = {
-        "amount": -50.0,
-        "productinfo": "Invalid Plan"
+        "plan_id": "expert",
+        "assessment_year": "2026-27",
+        "amount": 4718
     }
     res = client.post("/api/payment/initiate", headers=auth_headers, json=payload)
     assert res.status_code == 422
+
+
+@pytest.mark.parametrize(("plan_id", "live", "year"), [
+    (None, True, "2026-27"),
+    ("salaried", True, "2025-26"),
+    ("guidance_call", True, "2026-27"),
+    ("salaried", False, "2026-27"),
+])
+def test_filing_requires_a_live_paid_filing_plan_for_that_year(
+    client, auth_headers, auth_user, db_session, record_payment, plan_id, live, year,
+):
+    db_session.add(TaxProfile(user_id=auth_user.id, gross_salary=1000000, pan="ABCDE1234F"))
+    db_session.commit()
+    if plan_id:
+        record_payment(db_session, auth_user.id, year, plan_id=plan_id, live=live)
+
+    with patch("app.services.eri_service.submit_itr") as submit:
+        result = client.post("/api/itr/submit", headers=auth_headers, json={"assessment_year": "2026-27"})
+        assert result.status_code == 402
+        submit.assert_not_called()
+
+    result = client.get("/api/profile/export-json?assessment_year=2026-27", headers=auth_headers)
+    assert result.status_code == 402
+    access = client.get("/api/payment/filing-access?assessment_year=2026-27", headers=auth_headers)
+    assert access.json() == {"txnid": None}
+
+
+def test_filing_access_uses_the_signed_in_account(client, auth_headers, auth_user, db_session, record_payment):
+    other_user = User(email="paid@example.com", full_name="Paid User", hashed_password="unused")
+    db_session.add(other_user)
+    db_session.commit()
+    record_payment(db_session, other_user.id, "2026-27")
+    url = "/api/payment/filing-access?assessment_year=2026-27"
+    assert client.get(url, headers=auth_headers).json() == {"txnid": None}
+    payment = record_payment(db_session, auth_user.id, "2026-27", plan_id="expert")
+    assert client.get(url, headers=auth_headers).json() == {"txnid": payment.txnid}
 
 
 def test_removed_payment_simulator_leaves_payment_pending(client, auth_headers):
     init_res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
-        json={"amount": 999.0, "productinfo": "Premium Plan"}
+        json={"plan_id": "expert", "assessment_year": "2026-27"}
     )
     assert init_res.status_code == 200
     txnid = init_res.json()["txnid"]
@@ -458,7 +493,7 @@ def test_payment_initiate_requires_credentials(client, auth_headers, db_session,
     res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
-        json={"amount": 499.0, "productinfo": "Plan A"},
+        json={"plan_id": "salaried", "assessment_year": "2026-27"},
     )
     assert res.status_code == 503
     assert db_session.query(Payment).count() == 0
@@ -489,15 +524,16 @@ def test_payment_status_is_private_and_identifies_legacy_simulation(client, auth
 
 
 @pytest.mark.parametrize(("hash_valid", "amount", "expected_status"), [
-    (True, "499.00", "success"),
-    (False, "499.00", "pending"),
+    (True, "497.00", "success"),
+    (False, "497.00", "pending"),
     (True, "999.00", "pending"),
 ])
-def test_payment_callback_success_redirect(client, auth_headers, hash_valid, amount, expected_status):
+def test_payment_callback_success_redirect(client, auth_headers, hash_valid, amount, expected_status, monkeypatch):
+    monkeypatch.setattr(settings, "PAYU_ENV", "prod")
     init_res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
-        json={"amount": 499.0, "productinfo": "Plan A"}
+        json={"plan_id": "salaried", "assessment_year": "2026-27"}
     )
     txnid = init_res.json()["txnid"]
 
@@ -505,7 +541,7 @@ def test_payment_callback_success_redirect(client, auth_headers, hash_valid, amo
         "txnid": txnid,
         "status": "success",
         "amount": amount,
-        "productinfo": "Plan A",
+        "productinfo": init_res.json()["params"]["productinfo"],
         "mihpayid": "PAYU_MIHPAYID_12345",
         "mode": "CC",
         "bank_ref_num": "BANK_REF_987"
@@ -527,7 +563,7 @@ def test_payment_callback_failure_redirect(client, auth_headers, db_session):
     init_res = client.post(
         "/api/payment/initiate",
         headers=auth_headers,
-        json={"amount": 499.0, "productinfo": "Plan A"}
+        json={"plan_id": "salaried", "assessment_year": "2026-27"}
     )
     txnid = init_res.json()["txnid"]
 
@@ -622,7 +658,35 @@ def test_upload_form16_corrupted_pdf(client, auth_headers):
             files={"file": ("corrupt.pdf", pdf_file, "application/pdf")}
         )
         assert res.status_code == 422
-        assert "failed to parse pdf data" in res.json()["detail"].lower()
+        assert "not a readable pdf" in res.json()["detail"].lower()
+
+
+def test_single_form16_size_limit(client, auth_headers, monkeypatch):
+    monkeypatch.setattr("app.routers.upload.MAX_PDF_BYTES", 12)
+    with patch("app.routers.upload.extract_form16_data") as parser:
+        response = client.post(
+            "/api/upload/form16",
+            headers=auth_headers,
+            files={"file": ("large.pdf", b"%PDF-1.4 abcdef", "application/pdf")},
+        )
+        assert response.status_code == 413
+        parser.assert_not_called()
+
+
+def test_form16_parser_keeps_personal_fields_out_of_logs(tmp_path, caplog):
+    from app.parsing.form16 import extract_form16_data
+
+    document = tmp_path / "sample.pdf"
+    document.touch()
+    fields = {"gross_salary": 1275432.0, "pan": "AAAPA0000A"}
+    with patch("app.parsing.form16.extract_raw_text_from_pdf", return_value=("sample", None)):
+        with patch("app.parsing.form16.parse_form16_regex", return_value=fields):
+            with caplog.at_level("INFO", logger="app.parsing.form16"):
+                assert extract_form16_data(str(document)) == fields
+
+    assert "from Form 16" in caplog.text
+    assert fields["pan"] not in caplog.text
+    assert str(fields["gross_salary"]) not in caplog.text
 
 
 def _form16_text(tan, employer, salary, tds, pan="ABCPD1234E", year="2026-27"):

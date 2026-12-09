@@ -10,7 +10,7 @@ The proposed first release is an individual income-tax preparation preview. Star
 | Individual return preparation | FastAPI and Next.js support login, Form 16 upload, data review, tax computation, and regime comparison | Start with eligible salaried use cases. Verify the round trip from upload to review and confirm the user can correct extracted values. |
 | Government data and filing | PAN integration code and demo-capable OTP, prefill, submission, e-verification, and status flows exist. The checked-in defaults leave the live filing routes unset. | Keep government prefill, live submission, and e-verification in staging until provider and production checks pass. |
 | Offline export | The export code exists. The official schema manifest is empty and the repository includes a demo-only schema. | Verify an official schema and portal acceptance for each advertised year before offering a portal-ready download. |
-| Payments and expert assistance | PayU integration and a test fallback exist. The public expert plan cards advertise proposed coverage. | Keep commercial plans in preview until eligibility, support, pricing, and verified payment handling are ready. |
+| Payments and expert assistance | Server-priced PayU checkout records the plan and assessment year. Filing and export require a matching live filing-plan payment. | Reconcile older transactions against PayU before granting filing access. Keep commercial plans in preview until eligibility, support, and live payment verification are ready. |
 | AI assistant and refund view | Chat integration and a refund timeline UI exist. | Verify assistant behavior and data handling. Publish refund status only when it reflects a verified source and clearly identifies estimates. |
 
 The release assessment follows current code and configuration. The RFQ describes the commercial scope, including features whose production readiness still needs evidence. [RFQ specification](../RFQ_PROJECT_SCOPE_AND_HANDOVER_SPECIFICATION.md) · [Filing endpoint audit](SANDBOX_ENDPOINTS.md) · [Official schema manifest](../backend/app/schemas/itd/SOURCES.json)
@@ -23,6 +23,12 @@ The release assessment follows current code and configuration. The RFQ describes
 4. **Enable paid or official filing by capability.** Confirm provider access and payload contracts in staging and validate the official ITR-1 schema for the intended assessment year. Verify accepted downloads before enabling offline export. For direct filing, verify submission, acknowledgement, recovery from ambiguous responses, e-verification, and status reconciliation. For paid plans, verify server-side eligibility, pricing, payment callbacks, failure handling, refunds, and the support process before opening checkout.
 
 The preview is ready when the supported preparation flow passes end to end with sample data, unavailable actions are gated, and the production environment and data handling checks pass. Official filing and checkout each require their own end-to-end verification before release.
+
+## Payment and database cutover
+
+- Rotate the exposed PayU merchant credentials and OAuth client secret before enabling live checkout. Update `PAYU_KEY`, `PAYU_SALT`, and any affected OAuth integration secrets. Check unsettled orders before activating the replacement salt, then verify a PayU checkout and callback. [PayU merchant credential instructions](https://docs.payu.in/docs/generate-merchant-key-and-salt-on-payu-dashboard)
+- The Render Blueprint provisions paid Postgres and provides its internal connection string to the API. Back up any existing SQLite data and verify its migration to Postgres before switching an existing deployment. A new database starts empty. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+- Review legacy payment rows against PayU settlement records before assigning filing access. The old rows have no server-confirmed plan or assessment year.
 
 ## Expansion roadmap
 

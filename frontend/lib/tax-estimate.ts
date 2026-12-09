@@ -8,15 +8,32 @@ type RegimeEstimate = {
   standard_deduction: number;
   total_deductions: number;
   taxable_income: number;
+  surcharge: number;
+  surcharge_marginal_relief: number;
+  cess: number;
   total_tax: number;
 };
 
-type TaxEstimate = {
+export type TaxEstimate = {
   old_regime: RegimeEstimate & { deductions_80c: number; home_loan_interest: number };
   new_regime: RegimeEstimate;
   recommendation: { regime: 'new' | 'old'; savings: number; refund: number; best_tax: number };
   warnings: string[];
 };
+
+export async function estimatePublicTax(inputs: Record<string, number | string>): Promise<TaxEstimate> {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+  const response = await fetch(`${apiUrl}/api/tax/compute-direct`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(inputs),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    throw new Error(typeof data?.detail === 'string' ? data.detail : 'Unable to calculate the estimate. Check your inputs and try again.');
+  }
+  return data;
+}
 
 export function useTaxEstimate() {
   const [request, setRequest] = useState(0);

@@ -5,8 +5,6 @@ import {
   Send,
   Bot,
   User,
-  ShieldCheck,
-  Lock,
   Sparkles,
   Loader2,
   Trash2,
@@ -184,10 +182,7 @@ export default function ChatPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 text-xs bg-emerald-50 border border-emerald-200/80 text-emerald-800 font-semibold px-3 py-1.5 rounded-xl">
-            <Lock size={13} className="text-emerald-600" />
-            <span>256-Bit SSL Encrypted</span>
-          </div>
+
 
           <button
             onClick={() => setMessages([initialGreeting])}
@@ -321,7 +316,7 @@ export default function ChatPage() {
 
           <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 px-1 font-medium">
             <span className="flex items-center gap-1">
-              <ShieldCheck size={12} className="text-emerald-500" /> End-to-end encrypted • Certified Indian CA Logic
+              Keep PAN, passwords, and OTPs out of chat.
             </span>
             <span>Section 115BAC & Old Regime Ready</span>
           </div>

@@ -8,9 +8,9 @@ const plusJakarta = Plus_Jakarta_Sans({
 })
 
 export const metadata = {
-  title: `${BRAND_NAME} — Smart Tax Filing Platform`,
+  title: `${BRAND_NAME} — Tax & Compliance Services`,
   applicationName: BRAND_NAME,
-  description: 'India\'s most trusted platform for ITR filing, tax optimization, and maximum refunds.',
+  description: 'Prepare your income tax return, compare tax regimes, and explore GST and compliance services with TAXVA.',
 }
 
 export default function RootLayout({

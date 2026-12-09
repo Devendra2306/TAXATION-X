@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Text
+from sqlalchemy import Boolean, Column, Integer, String, Float, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from ..database import Base
@@ -23,3 +23,15 @@ class Payment(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = relationship("User")
+    order = relationship("PaymentOrder", uselist=False)
+
+
+class PaymentOrder(Base):
+    """Server-priced checkout metadata for payments created after the catalog rollout."""
+
+    __tablename__ = "payment_orders"
+
+    payment_id = Column(Integer, ForeignKey("payments.id"), primary_key=True)
+    plan_id = Column(String(40), nullable=False)
+    assessment_year = Column(String(7), nullable=False)
+    live = Column(Boolean, nullable=False)

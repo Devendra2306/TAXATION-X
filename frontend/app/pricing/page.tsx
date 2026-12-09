@@ -3,15 +3,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, BriefcaseBusiness, FileText, TrendingUp } from 'lucide-react';
-import { Logo } from '@/components/Logo';
-import { calculateFilingTotal } from '@/lib/filing-price';
+import { PublicFooter } from '@/components/PublicFooter';
+import { PublicHeader } from '@/components/PublicHeader';
 import { serviceInquiryHref } from '@/lib/marketing';
-
-const prices = new Intl.NumberFormat('en-IN', {
-  style: 'currency',
-  currency: 'INR',
-  maximumFractionDigits: 0,
-});
 
 const plans = [
   {
@@ -19,7 +13,7 @@ const plans = [
     icon: FileText,
     coverage: 'Salary and Form 16',
     description: 'Upload Form 16 PDFs from one or more employers, review the extracted details, and compare tax regimes.',
-    price: `Planned from ${prices.format(calculateFilingTotal().total)}`,
+    price: 'See checkout',
     pricingNote: 'Proposed filing price including GST. Start preparation for free.',
     href: '/upload',
     action: 'Start preparation',
@@ -63,15 +57,7 @@ export default function PricingPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Logo />
-          <div className="flex items-center gap-4 text-sm font-semibold">
-            <Link href="/login" className="text-slate-600 hover:text-indigo-700">Log in</Link>
-            <Link href="/upload" className="rounded-lg bg-indigo-700 px-3 py-2 text-white hover:bg-indigo-600">Start preparation</Link>
-          </div>
-        </div>
-      </header>
+      <PublicHeader />
 
       <main className="mx-auto max-w-6xl px-4 pb-20 pt-12 sm:px-6 sm:pt-16">
         <div className="mb-9 max-w-2xl">
@@ -79,16 +65,16 @@ export default function PricingPage() {
           <p className="mt-4 text-lg text-slate-600">Start with Form 16 preparation. Returns that include investments or require specialist review are priced by complexity.</p>
         </div>
 
-        <section className="mb-10 grid gap-5 rounded-3xl bg-slate-900 p-5 text-white sm:p-7 lg:grid-cols-2" aria-labelledby="plan-finder">
+        <section className="mb-10 grid gap-5 rounded-3xl bg-brand-deep p-5 text-white sm:p-7 lg:grid-cols-2" aria-labelledby="plan-finder">
           <fieldset>
             <legend id="plan-finder" className="text-xl font-bold">Find your plan</legend>
             <p className="mt-1 text-sm text-slate-300">Select all the income sources that apply.</p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {incomeOptions.map(({ label }) => (
-                <label key={label} className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/20 px-3 py-2.5 text-sm hover:bg-white/10 has-checked:border-cyan-300 has-checked:bg-white/10">
+                <label key={label} className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/20 px-3 py-2.5 text-sm hover:bg-white/10 has-checked:border-brand-orange has-checked:bg-white/10">
                   <input
                     type="checkbox"
-                    className="size-4 shrink-0 accent-cyan-300"
+                    className="size-4 shrink-0 accent-brand-orange"
                     checked={selected.includes(label)}
                     onChange={(event) => {
                       const checked = event.target.checked;
@@ -104,7 +90,7 @@ export default function PricingPage() {
             <div aria-live="polite" aria-atomic="true">
               {recommended ? (
                 <>
-                  <p className="text-xs font-semibold text-cyan-200">Suggested plan</p>
+                  <p className="text-xs font-semibold text-brand-orange-light">Suggested plan</p>
                   <p className="mt-1 text-lg font-bold">{recommended.name}</p>
                   <p className="mt-1 text-sm text-slate-200">{recommended.pricingNote}</p>
                 </>
@@ -113,7 +99,7 @@ export default function PricingPage() {
               )}
             </div>
             {recommended && (
-              <a className="mt-3 self-start text-sm font-semibold text-cyan-200 underline-offset-4 hover:underline" href={`#plan-${recommendedTier}`}>
+              <a className="mt-3 self-start text-sm font-semibold text-brand-orange-light underline-offset-4 hover:underline" href={`#plan-${recommendedTier}`}>
                 View {recommended.name} plan
               </a>
             )}
@@ -144,6 +130,7 @@ export default function PricingPage() {
           ))}
         </section>
       </main>
+      <PublicFooter />
     </div>
   );
 }

@@ -11,6 +11,7 @@ from app.models.user import User
 from app.models.tax_profile import TaxProfile
 from app.routers.auth import get_current_user
 from app.core.assessment_year import current_assessment_year, validate_assessment_year
+from app.services.filing_payment import require_filing_payment
 
 router = APIRouter()
 
@@ -70,6 +71,11 @@ def export_itr_json(
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
+    require_filing_payment(db, current_user.id, assessment_year)
+    return build_itr_json(assessment_year, db, current_user)
+
+
+def build_itr_json(assessment_year: str, db: Session, current_user: User):
     profile = db.query(TaxProfile).filter(TaxProfile.user_id == current_user.id).first()
     
     if not profile:
@@ -79,6 +85,8 @@ def export_itr_json(
         raise HTTPException(status_code=422, detail=f"Your imported Form 16s are for AY {form16_import.assessment_year}. Use the matching assessment year for export.")
     if profile.capital_gains:
         raise HTTPException(status_code=422, detail="This draft export does not cover capital gains or losses.")
+    if (profile.gross_salary or 0) + (profile.other_income or 0) > 5_000_000:
+        raise HTTPException(status_code=422, detail="This draft export only supports ITR-1 income up to ₹50 lakh.")
         
     if not profile.pan:
         raise HTTPException(status_code=400, detail="PAN is required in tax profile to generate ITR JSON.")

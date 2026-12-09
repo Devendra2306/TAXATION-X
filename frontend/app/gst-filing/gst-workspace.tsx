@@ -20,7 +20,7 @@ const valueCell = 'whitespace-nowrap text-right font-semibold tabular-nums';
 
 function DataTable({ columns, label, children }: { columns: string[]; label: string; children: ReactNode }) {
   return (
-    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto rounded-xl border border-slate-200 focus-visible:outline-2 focus-visible:outline-teal-700">
+    <div role="region" aria-label={label} tabIndex={0} className="overflow-x-auto rounded-xl border border-slate-200 focus-visible:outline-2 focus-visible:outline-primary">
       <table className="w-full text-left text-sm [&_td]:px-3.5 [&_td]:py-3 [&_th]:px-3.5 [&_th]:py-3">
         <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
           <tr>
@@ -67,8 +67,8 @@ export function GstWorkspace() {
             aria-pressed={activeStep === id}
             onClick={() => setActiveStep(id)}
             className={cn(
-              'flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-left focus-visible:outline-2 focus-visible:outline-teal-700',
-              activeStep === id ? 'border-teal-200 bg-teal-50 text-teal-950' : 'border-transparent text-slate-700 hover:bg-white',
+              'flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-left focus-visible:outline-2 focus-visible:outline-primary',
+              activeStep === id ? 'border-indigo-200 bg-accent text-primary' : 'border-transparent text-slate-700 hover:bg-white',
             )}
           >
             <Icon size={18} className="shrink-0" aria-hidden="true" />
@@ -106,7 +106,7 @@ export function GstWorkspace() {
                 <h3 id="reconciliation-title" className="text-xl font-bold">GSTR-2B reconciliation</h3>
                 <p className="mt-1 text-sm text-slate-600">Compare purchase invoices against the sample GSTR-2B statement.</p>
               </div>
-              <button type="button" onClick={() => downloadReport(rows, filter)} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50">
+              <button type="button" onClick={() => downloadReport(rows, filter)} className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-primary hover:bg-accent">
                 <Download size={16} aria-hidden="true" /> Export CSV
               </button>
             </div>
@@ -118,7 +118,7 @@ export function GstWorkspace() {
                     key={option}
                     aria-pressed={filter === option}
                     onClick={() => setFilter(option)}
-                    className={cn('cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold', filter === option ? 'border-teal-700 bg-teal-800 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50')}
+                    className={cn('cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold', filter === option ? 'border-primary bg-primary text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50')}
                   >
                     {option}
                   </button>
@@ -168,7 +168,7 @@ export function GstWorkspace() {
                 setActiveStep('reconciliation');
                 reconciliationButton.current?.focus();
               }}
-              className="mt-4 inline-flex cursor-pointer items-center gap-1 text-sm font-bold text-teal-800 hover:underline"
+              className="mt-4 inline-flex cursor-pointer items-center gap-1 text-sm font-bold text-primary hover:underline"
             >
               Review invoice discrepancies <ChevronRight size={16} aria-hidden="true" />
             </button>
