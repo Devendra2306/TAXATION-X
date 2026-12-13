@@ -31,7 +31,7 @@ TAXVA is a modern, highly-automated tax filing and optimization platform designe
 
 ## 🛠️ Tech Stack
 
-*   **Frontend:** Next.js 16 (App Router), React, Tailwind CSS, Framer Motion, Firebase Auth (Google Login).
+*   **Frontend:** Next.js 16 (App Router), React, Tailwind CSS, Framer Motion, Google Identity Services.
 *   **Backend:** FastAPI (Python), SQLAlchemy, SQLite/PostgreSQL, PyJWT.
 *   **Deployment:** Vercel (Frontend), Render (Backend).
 
@@ -45,7 +45,7 @@ source venv/Scripts/activate  # On Windows
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
-Copy `backend/.env.example` to `backend/.env` and configure `JWT_SECRET_KEY` and `FIREBASE_PROJECT_ID` before starting the backend. Use the same Firebase project ID as the frontend. Set `GEMINI_API_KEY`, `EXTERNAL_API_KEY`, and `EXTERNAL_API_SECRET` for the integrations you use.
+Copy `backend/.env.example` to `backend/.env` and configure `JWT_SECRET_KEY` before starting the backend. Set `GEMINI_API_KEY`, `EXTERNAL_API_KEY`, and `EXTERNAL_API_SECRET` for the integrations you use.
 
 To enable PayU checkout, set `PAYU_KEY` and `PAYU_SALT` in the backend environment. On a deployment, set `BACKEND_URL` and `FRONTEND_URL` to the public HTTPS origins for the API and app.
 
@@ -56,6 +56,16 @@ npm install
 npm run dev
 ```
 *Note: Create a `.env.local` file with `NEXT_PUBLIC_API_URL=http://localhost:8000`.*
+
+### 3. Enable Google Sign-In
+
+1. In Google Cloud, [configure Google Auth Platform and create a Web application OAuth client](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+2. Add `http://localhost:3000` and your production frontend origin under **Authorized JavaScript origins**.
+3. Set the same Web client ID as `GOOGLE_CLIENT_ID` in `backend/.env` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in `frontend/.env.local`. Set those keys in the corresponding deployment services and rebuild the frontend so Next.js includes the public setting. The Google button uses a popup and requires only the client ID.
+
+For Docker Compose, copy `.env.production.example` to `.env.production`, set `GOOGLE_CLIENT_ID` there, and run `docker compose --env-file .env.production up --build`.
+
+Existing accounts with a matching Gmail or Google Workspace address are linked on the first Google sign-in. When Google does not manage a matching address, use the account's original sign-in method or contact support.
 
 ---
 
