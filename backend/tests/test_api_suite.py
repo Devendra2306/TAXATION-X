@@ -1,6 +1,13 @@
-import pytest
 import io
+import json
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -261,6 +268,40 @@ def test_auth_google_login_invalid_token(client):
         res = client.post("/api/auth/google", json={"id_token": "expired_token_123"})
         assert res.status_code == 401
         assert "invalid or expired google" in res.json()["detail"].lower()
+
+
+def test_auth_google_clock_skew_and_audience(client, caplog):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode()
+    cert_response = SimpleNamespace(status=200, data=json.dumps({"test-key": public_key}).encode())
+    now = datetime.now(timezone.utc)
+    claims = {
+        "sub": "google-clock-test",
+        "email": "clock-test@example.com",
+        "email_verified": True,
+        "iss": "https://accounts.google.com",
+        "aud": settings.GOOGLE_CLIENT_ID,
+        "iat": now + timedelta(seconds=3),
+        "exp": now + timedelta(minutes=5),
+    }
+
+    with patch("app.routers.auth._google_request_adapter", return_value=cert_response):
+        for changes, expected in [
+            ({}, 200),
+            ({"iat": now + timedelta(minutes=1)}, 401),
+            ({"iat": now - timedelta(minutes=5), "exp": now - timedelta(minutes=1)}, 401),
+            ({"aud": "another-app.apps.googleusercontent.com"}, 401),
+        ]:
+            token = jwt.encode({**claims, **changes}, key, algorithm="RS256", headers={"kid": "test-key"})
+            with caplog.at_level("INFO", logger="app.routers.auth"):
+                response = client.post("/api/auth/google", json={"id_token": token})
+            assert response.status_code == expected
+
+    assert "audience_mismatch" in caplog.text
+    assert "another-app.apps.googleusercontent.com" not in caplog.text
 
 
 # ==============================================================================

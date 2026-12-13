@@ -21,6 +21,15 @@ logger = logging.getLogger(__name__)
 
 # Reuse Google's public certificates for the lifetime set by its HTTP cache headers.
 _google_request_adapter = google_requests.Request(session=CacheControl(requests.Session()))
+_GOOGLE_CLOCK_SKEW_SECONDS = 10
+_GOOGLE_VERIFICATION_REASONS = (
+    ("Token used too early", "issued_in_future"),
+    ("Token expired", "expired"),
+    ("Token has wrong audience", "audience_mismatch"),
+    ("Wrong issuer", "issuer_mismatch"),
+    ("Certificate for key id", "unknown_signing_key"),
+    ("Could not verify token signature", "invalid_signature"),
+)
 
 router = APIRouter()
 
@@ -115,11 +124,19 @@ def google_login(request: Request, auth_data: schemas.GoogleAuthRequest, db: Ses
             auth_data.id_token,
             _google_request_adapter,
             audience=settings.GOOGLE_CLIENT_ID,
+            clock_skew_in_seconds=_GOOGLE_CLOCK_SKEW_SECONDS,
         )
     except TransportError:
         logger.warning("Unable to fetch Google sign-in verification keys")
         raise HTTPException(status_code=503, detail="Google sign-in is temporarily unavailable.")
-    except (ValueError, GoogleAuthError):
+    except (ValueError, GoogleAuthError) as error:
+        # Verification exceptions can contain token claims. Log only a fixed reason.
+        message = str(error)
+        reason = next(
+            (reason for prefix, reason in _GOOGLE_VERIFICATION_REASONS if message.startswith(prefix)),
+            "invalid_token",
+        )
+        logger.info("Google ID token verification failed (%s)", reason)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired Google authentication token. Please try again.",
