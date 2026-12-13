@@ -10,13 +10,10 @@ import {
   Trash2,
   Copy,
   Check,
-  ArrowRight,
-  Scale,
-  DollarSign,
-  FileText
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { BRAND_NAME } from '@/lib/brand';
+import { ChatMessageText } from '@/components/ChatMessageText';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -26,9 +23,7 @@ export interface ChatMessage {
 export default function ChatPage() {
   const initialGreeting: ChatMessage = {
     role: 'assistant',
-    text:
-      `👋 Hello! I am your dedicated **${BRAND_NAME} AI Tax Expert**, powered by Indian Chartered Accountant intelligence for **FY 2024-25 (AY 2025-26)**.\n\n` +
-      "I have full context of current tax laws, slabs, and exemptions. If you have uploaded your Form 16, I can analyze your exact numbers and compute your optimal regime. How can I help you save tax today?"
+    text: `Ask the ${BRAND_NAME} assistant about Form 16, deductions, or the old and new tax regimes.`,
   };
 
   const [input, setInput] = useState('');
@@ -45,7 +40,7 @@ export default function ChatPage() {
     { title: 'Compare Regimes', query: 'Based on my salary, should I choose Old or New Tax Regime?' },
     { title: '80C & 80D Deductions', query: 'What are all the deductions I can claim to reduce tax under Old Regime?' },
     { title: 'HRA Exemption Formula', query: 'How can I calculate my maximum HRA exemption?' },
-    { title: 'Capital Gains (Budget 24)', query: 'What are the latest STCG and LTCG tax rates on shares and mutual funds?' },
+    { title: 'Capital gains', query: 'What are the latest STCG and LTCG tax rates on shares and mutual funds?' },
   ];
 
   const handleSend = async (textToSend?: string) => {
@@ -100,10 +95,7 @@ export default function ChatPage() {
         ...currentMessages,
         {
           role: 'assistant',
-          text:
-            "⚠️ **Connection Notice:** Unable to reach the AI server right now.\n\n" +
-            "💡 **CA Insight for FY 2024-25:** Under the **New Tax Regime**, total income up to **₹7.75 Lakhs** has zero tax liability after rebate u/s 87A and the ₹75,000 Standard Deduction. Under the **Old Tax Regime**, you can reduce income via Section 80C (up to ₹1.5L), 80D (health insurance up to ₹50k), and HRA.\n\n" +
-            "Please try sending your message again in a moment.",
+          text: 'The assistant is temporarily unavailable. Try again in a moment.',
         },
       ]);
     } finally {
@@ -111,58 +103,14 @@ export default function ChatPage() {
     }
   };
 
-  const copyToClipboard = (text: string, idx: number) => {
-    navigator.clipboard.writeText(text);
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 2000);
-  };
-
-  const renderFormatted = (content: string) => {
-    const lines = content.split('\n');
-    return (
-      <div className="space-y-2 text-sm leading-relaxed">
-        {lines.map((line, idx) => {
-          if (!line.trim()) {
-            return <div key={idx} className="h-1.5" />;
-          }
-          if (line.startsWith('### ')) {
-            return (
-              <h4 key={idx} className="font-bold text-slate-900 text-base mt-3 mb-1">
-                {line.replace('### ', '')}
-              </h4>
-            );
-          }
-          if (line.startsWith('**') && line.endsWith('**')) {
-            return (
-              <p key={idx} className="font-bold text-slate-800">
-                {line.replace(/\*\*/g, '')}
-              </p>
-            );
-          }
-          if (line.startsWith('- ') || line.startsWith('* ')) {
-            const raw = line.substring(2);
-            return (
-              <div key={idx} className="flex items-start gap-2 pl-1">
-                <span className="text-primary font-bold shrink-0 mt-0.5">•</span>
-                <span
-                  dangerouslySetInnerHTML={{
-                    __html: raw.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>'),
-                  }}
-                />
-              </div>
-            );
-          }
-          return (
-            <p
-              key={idx}
-              dangerouslySetInnerHTML={{
-                __html: line.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>'),
-              }}
-            />
-          );
-        })}
-      </div>
-    );
+  const copyToClipboard = async (text: string, idx: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 2000);
+    } catch {
+      setCopiedIdx(null);
+    }
   };
 
   return (
@@ -172,12 +120,9 @@ export default function ChatPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             {BRAND_NAME} AI Tax Studio
-            <span className="text-xs font-semibold bg-indigo-50 border border-indigo-200 text-indigo-700 px-2 py-0.5 rounded-full">
-              FY 2024-25
-            </span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Real-time Chartered Accountant intelligence calibrated for Indian Income Tax regulations.
+            Ask about tax concepts or use your draft to compare regimes.
           </p>
         </div>
 
@@ -186,6 +131,7 @@ export default function ChatPage() {
 
           <button
             onClick={() => setMessages([initialGreeting])}
+            disabled={loading}
             title="Clear Chat History"
             className="flex items-center gap-1 text-xs text-slate-500 hover:text-red-600 bg-slate-100 hover:bg-red-50 border border-slate-200/60 px-3 py-1.5 rounded-xl transition-all"
           >
@@ -227,7 +173,7 @@ export default function ChatPage() {
                   {msg.role === 'user' ? (
                     <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                   ) : (
-                    renderFormatted(msg.text)
+                    <ChatMessageText text={msg.text} />
                   )}
                 </div>
 

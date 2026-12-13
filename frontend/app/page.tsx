@@ -77,17 +77,18 @@ export default function LandingPage() {
     <div className="min-h-screen bg-background text-foreground">
       <PublicHeader />
 
-      <main>
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>
+      <main id="main-content" tabIndex={-1}>
         <section aria-labelledby="home-title" className="relative isolate overflow-hidden bg-linear-to-br from-brand-deep via-brand-deep to-primary text-white">
           <div aria-hidden="true" className="dot-pattern pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 opacity-10 [mask-image:linear-gradient(to_left,black,transparent)]" />
-          <div className="mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[1.35fr_1fr] lg:items-center lg:gap-16 lg:py-20">
+          <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[1.35fr_1fr] lg:items-center lg:gap-16 lg:py-18">
             <div>
               <Image
                 src={fullLogo}
                 alt="TAXVA Tax & Compliance Services — टैक्स का टेंशन? TAXVA है ना!"
                 loading="eager"
                 unoptimized
-                className="mb-8 h-auto w-52 rounded-xl sm:w-62"
+                className="mb-6 h-auto w-36 rounded-xl sm:w-44"
               />
               <h1 id="home-title" className="max-w-2xl text-4xl leading-[1.08] font-extrabold tracking-tight sm:text-5xl lg:text-[3.5rem] xl:text-6xl">
                 Prepare your <span className="text-brand-orange-light md:block">income tax return.</span>
@@ -95,18 +96,18 @@ export default function LandingPage() {
               <p className="mt-5 max-w-lg text-base/7 text-slate-200 sm:text-lg/8">
                 Import Form 16, check your income and deductions, and compare tax regimes in one place.
               </p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <Link href="/upload" className="inline-flex items-center gap-2 rounded-xl bg-brand-orange px-5 py-3 text-sm font-bold text-brand-deep transition-colors hover:bg-brand-orange-light">
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                <Link href="/upload" className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-orange px-5 py-3 text-sm font-bold text-brand-deep transition-colors hover:bg-brand-orange-light focus-visible:outline-white">
                   Start tax preparation <ArrowRight size={17} aria-hidden="true" />
                 </Link>
-                <Link href="/tax-calculator" className="inline-flex items-center gap-2 rounded-xl border border-white/25 px-5 py-3 text-sm font-semibold hover:bg-white/10">
+                <Link href="/tax-calculator" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 px-5 py-3 text-sm font-semibold hover:bg-white/10 focus-visible:outline-white">
                   <Calculator size={17} aria-hidden="true" /> Estimate my tax
                 </Link>
               </div>
             </div>
 
             <div className="rounded-2xl border border-white/15 bg-white/7 p-5 sm:p-7">
-              <h2 className="mb-3 text-lg font-bold tracking-tight">What would you like to do?</h2>
+              <h2 className="mb-3 text-lg font-bold tracking-tight">Filing tools</h2>
               <div className="divide-y divide-white/15">
                 <Link href="/pricing" className="group flex items-center gap-3 rounded-lg py-4 text-left focus-visible:outline-2 focus-visible:outline-brand-orange">
                   <Scale size={21} className="shrink-0 text-brand-orange-light" aria-hidden="true" />

@@ -20,13 +20,9 @@ import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
 import { fetchFilingStatus, type FilingStatus } from '@/lib/filing-status';
 import { serviceInquiryHref } from '@/lib/marketing';
 import { BRAND_NAME } from '@/lib/brand';
+import { authApiUrl, getSessionToken } from '@/lib/auth-session';
 
 const filingGuideSteps = [
-  {
-    href: '/verify-pan',
-    title: 'Verify your PAN',
-    description: 'Enter your PAN to start verification. If prefill is available, you can choose to import your tax data.',
-  },
   {
     href: '/upload',
     title: 'Import your tax data',
@@ -36,6 +32,11 @@ const filingGuideSteps = [
     href: '/review',
     title: 'Review your return',
     description: 'Check your income, deductions, and tax already paid. Compare the Old and New regimes before continuing.',
+  },
+  {
+    href: '/verify-pan',
+    title: 'Verify your PAN',
+    description: 'Enter your PAN to start verification. If prefill is available, you can choose to import your tax data.',
   },
   {
     href: '/export',
@@ -48,12 +49,29 @@ export default function DashboardPage() {
   const filingGuide = useRef<HTMLDialogElement>(null);
   // User state
   const userName = useContext(DashboardNameContext);
-  const [pan] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('verified_pan') : null));
-  const [hasTaxData] = useState(() => (typeof window !== 'undefined' && Boolean(localStorage.getItem('parsedTaxData'))));
+  const [draft, setDraft] = useState(() => ({
+    pan: typeof window === 'undefined' ? null : localStorage.getItem('verified_pan'),
+    hasTaxData: typeof window !== 'undefined' && Boolean(localStorage.getItem('parsedTaxData')),
+  }));
   const [filing, setFiling] = useState<FilingStatus | null>();
 
   useEffect(() => {
     const controller = new AbortController();
+    const token = getSessionToken();
+    if (token) {
+      fetch(`${authApiUrl}/api/profile`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      })
+        .then((response) => response.ok ? response.json() : null)
+        .then((profile) => {
+          if (!controller.signal.aborted && profile && 'gross_salary' in profile) {
+            setDraft((previous) => ({ pan: profile.pan || previous.pan, hasTaxData: true }));
+          }
+        })
+        .catch(() => {});
+    }
+
     fetchFilingStatus(controller.signal)
       .then((status) => { if (!controller.signal.aborted) setFiling(status); })
       .catch(() => { if (!controller.signal.aborted) setFiling(null); });
@@ -68,18 +86,9 @@ export default function DashboardPage() {
     : isFiled ? (filing.simulated ? 'Demo filing' : confirmedVerification ? 'E-verified' : 'Submitted · e-verification pending')
     : filing.status === 'submitting' ? 'Submission in progress' : filing.status === 'failed' ? 'Submission failed' : 'Preparation';
 
-  // Modals state
-  // Determine current filing step
-  const step1Complete = Boolean(pan);
-  const step2Complete = hasTaxData;
-  const currentStep = isFiled ? 3 : !step1Complete ? 0 : !step2Complete ? 1 : 2;
+  const currentStep = isFiled ? 3 : draft.hasTaxData ? 1 : 0;
   const currentCtaHref = filingGuideSteps[currentStep].href;
-
-  const ctaButtonText = !step1Complete
-    ? 'Start Preparation'
-    : !step2Complete
-    ? 'Upload Form 16 / Data'
-    : 'Review Return';
+  const ctaButtonText = draft.hasTaxData ? 'Review return' : 'Import tax data';
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-16">
@@ -143,78 +152,24 @@ export default function DashboardPage() {
                   </p>
                 </div>
 
-                {/* 3-Step Process Timeline */}
-                <div className="pt-2">
-                  <div className="grid grid-cols-3 gap-2 relative">
-                    {/* Connecting background line */}
-                    <div className="absolute top-4 left-[16%] right-[16%] h-0.5 bg-slate-200 -z-0" />
-
-                    {/* Step 1 */}
-                    <div className="flex flex-col items-center text-center relative z-10">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${
-                          step1Complete
-                            ? 'bg-emerald-600 text-white ring-4 ring-emerald-50'
-                            : 'bg-white border-2 border-indigo-600 text-indigo-600'
-                        }`}
-                      >
-                        {step1Complete ? <Check className="w-4 h-4" /> : '1'}
-                      </div>
-                      <span className="text-xs font-semibold text-slate-800 mt-2">
-                        PAN and prefill options
-                      </span>
-                      <span className="text-[11px] text-slate-400 hidden sm:block">
-                        {step1Complete ? 'PAN saved' : 'Check availability'}
-                      </span>
-                    </div>
-
-                    {/* Step 2 */}
-                    <div className="flex flex-col items-center text-center relative z-10">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all shadow-xs ${
-                          step2Complete
-                            ? 'bg-emerald-600 text-white ring-4 ring-emerald-50'
-                            : step1Complete
-                            ? 'bg-white border-2 border-indigo-600 text-indigo-600'
-                            : 'bg-white border-2 border-slate-300 text-slate-400'
-                        }`}
-                      >
-                        {step2Complete ? <Check className="w-4 h-4" /> : '2'}
-                      </div>
-                      <span className="text-xs font-semibold text-slate-800 mt-2">
-                        Add your Details
-                      </span>
-                      <span className="text-[11px] text-slate-400 hidden sm:block">
-                        Form 16 & Deductions
-                      </span>
-                    </div>
-
-                    {/* Step 3 */}
-                    <div className="flex flex-col items-center text-center relative z-10">
-                      <div className="w-8 h-8 rounded-full bg-white border-2 border-slate-300 text-slate-400 flex items-center justify-center text-xs font-bold shadow-xs">
-                        3
-                      </div>
-                      <span className="text-xs font-semibold text-slate-800 mt-2">
-                        Review tax estimate
-                      </span>
-                      <span className="text-[11px] text-slate-400 hidden sm:block">
-                        Compare regimes
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Know more link */}
-                  <div className="mt-4 text-center sm:text-left">
-                    <button
-                      type="button"
-                      aria-haspopup="dialog"
-                      onClick={() => filingGuide.current?.showModal()}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 transition-colors"
+                <ol className="grid grid-cols-3 gap-2" aria-label="Preparation progress">
+                  {[
+                    { title: 'Import tax data', done: draft.hasTaxData },
+                    { title: 'Review tax details', done: false },
+                    { title: 'Verify PAN', done: Boolean(draft.pan) },
+                  ].map(({ title, done }, index) => (
+                    <li key={title} aria-current={index === currentStep ? 'step' : undefined}
+                      className="flex flex-col items-center gap-2 text-center text-xs font-semibold text-slate-700"
                     >
-                      Know more about steps <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
+                      <span className={`grid size-8 place-items-center rounded-full border text-xs font-bold ${done
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : index === currentStep ? 'border-primary bg-accent text-primary' : 'border-border bg-white text-muted-foreground'}`}>
+                        {done ? <><Check size={15} aria-hidden="true" /><span className="sr-only">Completed</span></> : index + 1}
+                      </span>
+                      {title}
+                    </li>
+                  ))}
+                </ol>
               </>
             )}
           </div>
@@ -236,19 +191,6 @@ export default function DashboardPage() {
                 >
                   <FileText className="w-4 h-4" />
                   <span>View filing status</span>
-                </Link>
-                <Link
-                  href="/verify-pan"
-                  onClick={() => {
-                    localStorage.removeItem('verified_pan');
-                    localStorage.removeItem('verified_name');
-                    localStorage.removeItem('parsedTaxData');
-                    localStorage.removeItem('itr_filed');
-                    localStorage.removeItem('ack_number');
-                  }}
-                  className="px-4 py-3 text-indigo-600 hover:text-indigo-700 font-semibold text-xs"
-                >
-                  + File for Another Person
                 </Link>
               </div>
             ) : (
@@ -333,7 +275,7 @@ export default function DashboardPage() {
       {/* ============================================================ */}
       <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Card: My Tax Returns */}
+          {/* Card: Filing status and downloads */}
           <Link
             href="/export"
             className="group block bg-white rounded-3xl border border-slate-200/90 p-6 hover:border-indigo-300 hover:shadow-md transition-all"
@@ -345,10 +287,10 @@ export default function DashboardPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                    My Tax Returns
+                    Filing status and downloads
                   </h3>
                   <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                    A comprehensive record of your past ITR filings, acknowledgements, and e-verification receipts.
+                    Check the status and available downloads for this assessment year.
                   </p>
                 </div>
               </div>
@@ -368,10 +310,10 @@ export default function DashboardPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                    My Profile
+                    PAN and prefill
                   </h3>
                   <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                    Personal contact details, verified PAN ({pan || 'Not Linked'}), bank account for tax refund, and settings.
+                    {draft.pan ? 'Review PAN verification and prefill options.' : 'Check PAN verification and government prefill availability.'}
                   </p>
                 </div>
               </div>
@@ -380,7 +322,7 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        {/* Wide Card: Start for free, pay only when you file */}
+        {/* Wide Card: Compare filing plans */}
         <div className="bg-gradient-to-r from-indigo-50/90 via-white to-blue-50/70 rounded-3xl border border-indigo-100 p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-5 shadow-xs">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/20 shrink-0">
@@ -388,7 +330,7 @@ export default function DashboardPage() {
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                Start for free, pay only when you file
+                Compare filing plans
               </h3>
               <p className="text-xs text-slate-600 mt-1 max-w-xl leading-relaxed">
                 Compare preparation plans and request a quote for complex returns.

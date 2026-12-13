@@ -8,6 +8,7 @@ interface LogoProps {
   className?: string;
   size?: 'sm' | 'md' | 'lg';
   href?: string;
+  eager?: boolean;
 }
 
 const sizes = {
@@ -16,12 +17,13 @@ const sizes = {
   lg: 'w-40',
 };
 
-export function Logo({ className, size = 'md', href = '/' }: LogoProps) {
+export function Logo({ className, size = 'md', href = '/', eager = false }: LogoProps) {
   const content = (
     <Image
       src={wordmark}
       alt={BRAND_NAME}
       className={cn('block h-auto', sizes[size])}
+      loading={eager ? 'eager' : undefined}
       unoptimized
     />
   );

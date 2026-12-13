@@ -314,6 +314,14 @@ def test_profile_get_empty_when_not_created(client, auth_headers):
     assert res.json() == {}
 
 
+def test_profile_rejects_invalid_amount_without_overwriting_saved_data(client, auth_headers):
+    assert client.post("/api/profile", headers=auth_headers, json={"gross_salary": 850_000}).status_code == 200
+    response = client.post("/api/profile", headers=auth_headers, json={"gross_salary": "invalid"})
+    assert response.status_code == 422
+    profile = client.get("/api/profile", headers=auth_headers)
+    assert profile.json()["gross_salary"] == 850_000
+
+
 def test_profile_save_and_retrieve(client, auth_headers):
     save_payload = {
         "gross_salary": 1400000.0,
@@ -464,6 +472,22 @@ def test_chat_with_mocked_gemini_model(client):
         res = client.post("/api/chat", json=payload)
         assert res.status_code == 200
         assert res.json()["reply"] == "Hello! Under the New Regime AY 2026-27, zero tax applies up to ₹12.75 Lakhs."
+
+
+def test_chat_sends_tax_amounts_without_account_identifiers(client, auth_headers, auth_user):
+    mock_model = MagicMock()
+    mock_chat = mock_model.start_chat.return_value
+    mock_chat.send_message.return_value.text = "Tax overview"
+    with patch("app.routers.chat.gemini_model", mock_model):
+        response = client.post("/api/chat", headers=auth_headers, json={
+            "messages": [{"role": "user", "content": "Review my draft."}],
+            "user_context": {"gross_salary": 850_000, "pan": "ABCDE1234F"},
+        })
+    assert response.status_code == 200
+    prompt = mock_chat.send_message.call_args.args[0]
+    assert "850000.0" in prompt
+    assert "ABCDE1234F" not in prompt
+    assert auth_user.email not in prompt
 
 
 # ==============================================================================

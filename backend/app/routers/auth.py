@@ -90,7 +90,13 @@ def register_user(request: Request, user: schemas.UserCreate, db: Session = Depe
     new_user = models.User(email=user.email, full_name=user.full_name, hashed_password=hashed_password)
     
     db.add(new_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.query(models.User).filter(models.User.email == user.email).first():
+            raise HTTPException(status_code=400, detail="Email already registered")
+        raise
     db.refresh(new_user)
     return new_user
 

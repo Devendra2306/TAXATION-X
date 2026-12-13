@@ -13,3 +13,11 @@ export function postAuthDestination(redirect: string | null) {
   }
   return '/dashboard';
 }
+
+export function authPageHref(page: 'login' | 'signup', redirect: string | null, registered = false) {
+  const destination = postAuthDestination(redirect);
+  const query = new URLSearchParams();
+  if (destination !== '/dashboard') query.set('redirect', destination);
+  if (registered) query.set('registered', 'true');
+  return `/${page}${query.size ? `?${query}` : ''}`;
+}

@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import { postAuthDestination } from '@/lib/auth-navigation';
+import { exchangeGoogleCredential, saveAuthSession } from '@/lib/auth-session';
 
 type GoogleIdentity = {
   initialize: (options: {
@@ -26,7 +27,6 @@ declare global {
 }
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
-const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 type Props = {
   text: 'signin_with' | 'signup_with';
@@ -49,26 +49,11 @@ export function GoogleSignInButton({ text, disabled, pending, onPendingChange, o
     onPendingChange(true);
     onError('');
     try {
-      const response = await fetch(`${apiUrl}/api/auth/google`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id_token: credential }),
-        signal,
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(typeof data.detail === 'string' ? data.detail : 'Google sign-in failed. Try again.');
-      }
+      const session = await exchangeGoogleCredential(credential, signal);
       if (signal.aborted) return;
 
-      localStorage.setItem('access_token', data.access_token);
-      localStorage.setItem('user_email', data.user.email);
-      if (data.user.full_name) {
-        localStorage.setItem('verified_name', data.user.full_name);
-      } else {
-        localStorage.removeItem('verified_name');
-      }
-      router.push(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
+      saveAuthSession(session);
+      router.replace(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
     } catch (error) {
       if (!signal.aborted) {
         onError(error instanceof Error ? error.message : 'Google sign-in failed. Try again.');
@@ -89,16 +74,21 @@ export function GoogleSignInButton({ text, disabled, pending, onPendingChange, o
       client_id: clientId,
       callback: ({ credential }) => void handleCredential(credential, controller.signal),
     });
-    google.renderButton(container, {
-      theme: 'outline',
-      size: 'large',
-      shape: 'rectangular',
-      text,
-      width: Math.min(container.clientWidth, 400),
-    });
+    let lastWidth = 0;
+    const render = () => {
+      const width = Math.min(container.clientWidth, 400);
+      if (!width || width === lastWidth) return;
+      lastWidth = width;
+      container.replaceChildren();
+      google.renderButton(container, { theme: 'outline', size: 'large', shape: 'rectangular', text, width });
+    };
+    const observer = new ResizeObserver(render);
+    observer.observe(container);
+    render();
 
     return () => {
       controller.abort();
+      observer.disconnect();
       container.replaceChildren();
     };
   }, [scriptStatus, text]);

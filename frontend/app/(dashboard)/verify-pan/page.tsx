@@ -5,24 +5,19 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
-  ArrowRight,
   ChevronRight,
-  Sparkles,
-  HelpCircle,
   MessageSquare,
   Building2,
   FileText,
   Loader2,
-  Check,
-  RefreshCw,
-  Phone,
-  Mail,
   UserCheck
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { authApiUrl, authResponse, getSessionToken } from '@/lib/auth-session';
 
 // Types for the 5 workflow stages
 type FlowStep = 'pan_input' | 'itd_otp' | 'prefilling';
+const OTP_WAIT_SECONDS = 150;
 
 export default function StartFilingWorkflowPage() {
   const router = useRouter();
@@ -41,25 +36,28 @@ export default function StartFilingWorkflowPage() {
   // UI & Loading States
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [verifiedName, setVerifiedName] = useState('');
   const [supportDrawerOpen, setSupportDrawerOpen] = useState(false);
 
   // Timer State for OTP resend (seconds)
-  const [resendTimer, setResendTimer] = useState(150);
+  const [resendTimer, setResendTimer] = useState(0);
+  const resendDeadline = useRef(0);
 
   // Input refs for segmented OTP
   const itdRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Countdown timer effect
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (currentStep === 'itd_otp' && resendTimer > 0) {
-      interval = setInterval(() => {
-        setResendTimer((prev) => (prev > 0 ? prev - 1 : 0));
-      }, 1000);
-    }
-    return () => clearInterval(interval);
+    if (currentStep !== 'itd_otp' || resendTimer === 0) return;
+    const timeout = window.setTimeout(() => {
+      setResendTimer(Math.max(0, Math.ceil((resendDeadline.current - Date.now()) / 1000)));
+    }, 1000);
+    return () => window.clearTimeout(timeout);
   }, [currentStep, resendTimer]);
+
+  function startOtpCountdown() {
+    resendDeadline.current = Date.now() + OTP_WAIT_SECONDS * 1000;
+    setResendTimer(OTP_WAIT_SECONDS);
+  }
 
   // Format timer as M:SS
   const formatTimer = (seconds: number) => {
@@ -104,168 +102,111 @@ export default function StartFilingWorkflowPage() {
   };
 
   // ============================================================
-  // ACTION HANDLERS
+  // PAN and OTP requests
   // ============================================================
 
-  // 1. Submit PAN Details (Step 1 -> Step 2)
-  const handlePanSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage('');
+  async function requestOtp(pan: string, token: string) {
+    const response = await fetch(`${authApiUrl}/api/itr/generate-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ pan_number: pan }),
+    });
+    return authResponse<{ simulated?: boolean }>(response, 'Could not send an OTP. Try again.');
+  }
 
-    const cleanPan = panNumber.trim().toUpperCase();
-    if (cleanPan.length !== 10) {
-      setErrorMessage('Please enter a valid 10-character PAN number (e.g. ABCDE1234F)');
-      return;
-    }
+  async function handlePanSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (loading) return;
 
-    if (!dob.trim()) {
-      setErrorMessage('Please specify Date of Birth in DD/MM/YYYY format');
+    const pan = panNumber.trim().toUpperCase();
+    const name = nameAsPerPan.trim();
+    if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(pan) || !name || !/^\d{2}\/\d{2}\/\d{4}$/.test(dob)) {
+      setErrorMessage('Enter a valid PAN, the name on your card, and your date of birth as DD/MM/YYYY.');
       return;
     }
 
     setLoading(true);
-
+    setErrorMessage('');
     try {
-      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-
-      // Call PAN verification API
-      const res = await fetch(`${API_URL}/api/itr/verify-pan`, {
+      const token = getSessionToken();
+      if (!token) throw new Error('Log in to verify your PAN.');
+      const response = await fetch(`${authApiUrl}/api/itr/verify-pan`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          pan_number: cleanPan,
-          name: nameAsPerPan.trim() || 'Taxpayer',
-          dob: dob.trim(),
-          otp: ''
-        })
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ pan_number: pan, name, dob }),
       });
+      const verified = await authResponse<{ name?: string; simulated?: boolean }>(response, 'Could not verify your PAN.');
+      if (getSessionToken() !== token) return;
+      const otp = await requestOtp(pan, token);
+      if (getSessionToken() !== token) return;
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setErrorMessage(data.detail || 'PAN verification failed. Please verify your details.');
-        return;
-      }
-
-      // Store PAN in localStorage
-      localStorage.setItem('verified_pan', cleanPan);
-      const displayName = data.name || nameAsPerPan || 'Taxpayer';
-      setVerifiedName(displayName);
-      localStorage.setItem('verified_name', displayName);
-      if (data.simulated) {
-        localStorage.setItem('is_simulated_filing', 'true');
-      } else {
-        localStorage.removeItem('is_simulated_filing');
-      }
-
-      // Trigger Aadhaar/ITD OTP call
-      const otpRes = await fetch(`${API_URL}/api/itr/generate-otp`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ pan_number: cleanPan })
-      });
-      if (!otpRes.ok) {
-        const otpErr = await otpRes.json().catch(() => ({}));
-        setErrorMessage(otpErr.detail || 'Failed to send ITD Aadhaar OTP. Please try again.');
-        return;
-      }
-      const otpData = await otpRes.json().catch(() => ({}));
-      if (otpData.simulated) {
-        localStorage.setItem('is_simulated_filing', 'true');
-      }
-
-      // Advance directly to real ITD Aadhaar OTP step
-      setResendTimer(150);
+      localStorage.setItem('verified_pan', pan);
+      localStorage.setItem('verified_name', verified.name || name);
+      if (verified.simulated || otp.simulated) localStorage.setItem('is_simulated_filing', 'true');
+      else localStorage.removeItem('is_simulated_filing');
+      setItdOtp(['', '', '', '', '', '']);
+      startOtpCountdown();
       setCurrentStep('itd_otp');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Network error occurred during PAN verification. Please try again.';
-      setErrorMessage(msg);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not verify your PAN. Try again.');
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-
-
-  // 4. Submit ITD Pre-fill OTP (Step 4 -> Step 5 -> Review)
-  const handleItdPrefill = async () => {
+  async function handleResendOtp() {
+    if (loading || resendTimer > 0) return;
+    setLoading(true);
     setErrorMessage('');
-    const fullItdOtp = itdOtp.join('');
-    if (fullItdOtp.length < 6) {
-      setErrorMessage('Please enter the 6-digit OTP to authorize government pre-fill');
+    try {
+      const token = getSessionToken();
+      if (!token) throw new Error('Log in to request an OTP.');
+      const otp = await requestOtp(panNumber, token);
+      if (getSessionToken() !== token) return;
+
+      if (otp.simulated) localStorage.setItem('is_simulated_filing', 'true');
+      setItdOtp(['', '', '', '', '', '']);
+      startOtpCountdown();
+      itdRefs.current[0]?.focus();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not resend the OTP. Try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleItdPrefill() {
+    if (loading) return;
+    setErrorMessage('');
+    const otp = itdOtp.join('');
+    if (otp.length !== 6) {
+      setErrorMessage('Enter the six-digit OTP.');
       return;
     }
 
     setLoading(true);
-    setCurrentStep('prefilling'); // Moves to Image 5 with sync animation
-
+    setCurrentStep('prefilling');
     try {
-      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-
-      const res = await fetch(`${API_URL}/api/itr/prefill`, {
+      const token = getSessionToken();
+      if (!token) throw new Error('Log in to import your tax details.');
+      const response = await fetch(`${authApiUrl}/api/itr/prefill`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          pan_number: panNumber.trim().toUpperCase(),
-          otp: fullItdOtp
-        })
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ pan_number: panNumber, otp }),
       });
+      const data = await authResponse<Record<string, unknown>>(response, 'Could not import your tax details.');
+      if (getSessionToken() !== token) return;
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setErrorMessage(errData.detail || 'Failed to verify OTP or fetch prefill data from Income Tax Department.');
-        setCurrentStep('itd_otp');
-        setLoading(false);
-        return;
-      }
-
-      const data = await res.json();
-      if (data.simulated) {
-        localStorage.setItem('is_simulated_filing', 'true');
-      } else {
-        localStorage.removeItem('is_simulated_filing');
-      }
-
-      localStorage.setItem(
-        'parsedTaxData',
-        JSON.stringify({
-          gross_salary: data.gross_salary || 0,
-          deductions_80c: data.deductions_80c || 0,
-          tds_deducted: data.tds_deducted || 0,
-          employer_name: data.employer_name || '',
-          pan: panNumber.toUpperCase(),
-          simulated: Boolean(data.simulated)
-        })
-      );
-
-      setTimeout(() => {
-        router.push('/review');
-      }, 2500);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to connect to ITD data service. Please try again.';
-      setErrorMessage(msg);
+      if (data.simulated) localStorage.setItem('is_simulated_filing', 'true');
+      else localStorage.removeItem('is_simulated_filing');
+      localStorage.setItem('parsedTaxData', JSON.stringify({ ...data, pan: panNumber }));
+      router.push('/review');
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Could not import your tax details. Try again.');
       setCurrentStep('itd_otp');
       setLoading(false);
     }
-  };
-
-  // 5. Skip Action (routes straight to manual upload)
-  const handleSkip = () => {
-    if (panNumber) {
-      localStorage.setItem('verified_pan', panNumber.toUpperCase());
-    }
-    router.push('/upload');
-  };
+  }
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-20 pt-4">
@@ -277,19 +218,13 @@ export default function StartFilingWorkflowPage() {
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             {currentStep === 'pan_input' && 'Provide your PAN details'}
             {currentStep === 'itd_otp' && 'Enter Aadhaar / ITD OTP to fetch your tax details'}
-            {currentStep === 'prefilling' && (
-              <span className="flex items-center gap-2">
-                Pre-fill your tax return in 5 seconds
-                <span className="text-xs font-semibold text-indigo-600 underline cursor-pointer">
-                  Learn More
-                </span>
-              </span>
-            )}
+            {currentStep === 'prefilling' && 'Importing your tax details'}
           </h1>
         </div>
 
         {/* Top-Right Customer Support Pill Card (ClearTax Style) */}
-        <div
+        <button
+          type="button"
           onClick={() => setSupportDrawerOpen(true)}
           className="self-start sm:self-auto bg-white hover:bg-slate-50 border border-slate-200/90 rounded-2xl px-4 py-2.5 shadow-2xs flex items-center gap-3 cursor-pointer transition-all group"
         >
@@ -303,7 +238,7 @@ export default function StartFilingWorkflowPage() {
             </div>
             <div className="text-[11px] text-slate-400">AI and Human Assistance</div>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* ============================================================ */}
@@ -436,14 +371,7 @@ export default function StartFilingWorkflowPage() {
               )}
             </div>
 
-            {/* Bottom Highlight Pill */}
-            <div className="relative z-10 mt-6 pt-4 border-t border-white/10 text-center">
-              <span className="inline-block text-[11px] font-semibold text-sky-200/90 bg-white/10 px-3 py-1 rounded-full backdrop-blur-xs">
-                {currentStep === 'itd_otp' || currentStep === 'prefilling'
-                  ? 'Using Pre-fill, 90% users file in just 5 mins.'
-                  : '90% users adding PAN finish their filing in 5mins'}
-              </span>
-            </div>
+
           </div>
 
           {/* ------------------------------------------------------------ */}
@@ -474,13 +402,16 @@ export default function StartFilingWorkflowPage() {
                   <form onSubmit={handlePanSubmit} className="space-y-5">
                     {/* PAN Input */}
                     <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                        PAN Card Number
+                      <label htmlFor="pan-number" className="text-xs font-bold text-slate-700 block mb-1.5">
+                        PAN card number
                       </label>
                       <input
+                        id="pan-number"
                         type="text"
+                        autoCapitalize="characters"
+                        spellCheck={false}
                         maxLength={10}
-                        placeholder="Enter 10 digit PAN"
+                        placeholder="ABCDE1234F"
                         value={panNumber}
                         onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
                         className="w-full px-4 py-3.5 rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none text-base font-mono uppercase tracking-wider transition-all placeholder:normal-case placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400"
@@ -488,27 +419,33 @@ export default function StartFilingWorkflowPage() {
                       />
                     </div>
 
-                    {/* Date of Birth Input */}
                     <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                      <label htmlFor="pan-name" className="mb-1.5 block text-xs font-bold text-slate-700">Name as shown on PAN card</label>
+                      <input id="pan-name" autoComplete="name" className="input-field" required value={nameAsPerPan}
+                        onChange={(event) => setNameAsPerPan(event.target.value)} />
+                    </div>
+                    <div>
+                      <label htmlFor="pan-dob" className="text-xs font-bold text-slate-700 block mb-1.5">
                         Date of Birth
                       </label>
                       <input
                         type="text"
+                        id="pan-dob"
+                        aria-describedby="pan-dob-format"
                         placeholder="DD/MM/YYYY"
                         value={dob}
                         onChange={(e) => setDob(e.target.value)}
                         className="w-full px-4 py-3.5 rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 outline-none text-sm transition-all placeholder:text-slate-400"
                         required
                       />
-                      <span className="text-[11px] text-slate-400 mt-1 block">
+                      <span id="pan-dob-format" className="text-xs text-slate-500 mt-1 block">
                         Specify date in a format like DD/MM/YYYY
                       </span>
                     </div>
 
                     {/* Error Notice */}
                     {errorMessage && (
-                      <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl">
+                      <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl">
                         {errorMessage}
                       </div>
                     )}
@@ -516,7 +453,7 @@ export default function StartFilingWorkflowPage() {
                     {/* Continue Button */}
                     <button
                       type="submit"
-                      disabled={loading || panNumber.length < 10 || !dob}
+                      disabled={loading}
                       className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold text-sm shadow-md shadow-indigo-600/20 transition-all flex items-center justify-center gap-2"
                     >
                       {loading ? (
@@ -530,13 +467,9 @@ export default function StartFilingWorkflowPage() {
 
                     {/* Skip Link */}
                     <div className="text-center pt-2">
-                      <button
-                        type="button"
-                        onClick={handleSkip}
-                        className="text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
-                      >
-                        Skip
-                      </button>
+                      <Link href="/upload" className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                        Upload Form 16 instead
+                      </Link>
                     </div>
                   </form>
                 </motion.div>
@@ -566,10 +499,11 @@ export default function StartFilingWorkflowPage() {
                     <div className="flex items-center justify-between text-xs sm:text-sm text-slate-500 mt-1">
                       <span>Verifying via IT Dept registered phone</span>
                       <button
-                        onClick={() => setCurrentStep('pan_input')}
+                        onClick={() => { setErrorMessage(''); setCurrentStep('pan_input'); }}
+                        disabled={loading}
                         className="text-indigo-600 font-semibold hover:underline"
                       >
-                        Change method
+                        Edit PAN details
                       </button>
                     </div>
                   </div>
@@ -577,10 +511,8 @@ export default function StartFilingWorkflowPage() {
                   <div className="space-y-5">
                     {/* ITD OTP Segment */}
                     <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-2">
-                        Enter OTP sent to your Phone number
-                      </label>
-                      <div className="flex items-center gap-2 sm:gap-3">
+                      <p id="otp-label" className="mb-2 text-xs font-bold text-slate-700">Enter the OTP sent to your registered phone</p>
+                      <div role="group" aria-labelledby="otp-label" className="grid max-w-xs grid-cols-6 gap-1.5 sm:gap-2">
                         {itdOtp.map((digit, idx) => (
                           <input
                             key={`itd-${idx}`}
@@ -588,13 +520,15 @@ export default function StartFilingWorkflowPage() {
                             itdRefs.current[idx] = el;
                           }}
                             type="text"
+                            aria-label={`OTP digit ${idx + 1}`}
+                            autoComplete={idx === 0 ? 'one-time-code' : undefined}
                             inputMode="numeric"
                             maxLength={1}
                             value={digit}
                             onChange={(e) => handleOtpChange(e.target.value, idx)}
                             onKeyDown={(e) => handleOtpKeyDown(e, idx)}
                             onPaste={(e) => handleOtpPaste(e)}
-                            className="w-11 h-12 sm:w-12 sm:h-14 text-center text-lg font-bold border-2 border-slate-200 rounded-xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 outline-none transition-all"
+                            className="h-12 w-full min-w-0 sm:h-14 text-center text-lg font-bold border-2 border-slate-200 rounded-xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 outline-none transition-all"
                           />
                         ))}
                       </div>
@@ -604,20 +538,22 @@ export default function StartFilingWorkflowPage() {
                       OTPs may take up to 150s{' '}
                       {resendTimer > 0 ? (
                         <span className="text-emerald-700 font-medium">
-                          Resend both OTPs ({formatTimer(resendTimer)})
+                          Resend in {formatTimer(resendTimer)}
                         </span>
                       ) : (
                         <button
-                          onClick={() => setResendTimer(150)}
+                          type="button"
+                          onClick={handleResendOtp}
+                          disabled={loading}
                           className="text-emerald-700 font-bold hover:underline"
                         >
-                          Resend both OTPs
+                          Resend OTP
                         </button>
                       )}
                     </div>
 
                     {errorMessage && (
-                      <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl">
+                      <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl">
                         {errorMessage}
                       </div>
                     )}
@@ -637,14 +573,10 @@ export default function StartFilingWorkflowPage() {
                       )}
                     </button>
 
-                    {/* Skip */}
                     <div className="text-center pt-2">
-                      <button
-                        onClick={handleSkip}
-                        className="text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
-                      >
-                        Skip
-                      </button>
+                      <Link href="/upload" className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                        Upload Form 16 instead
+                      </Link>
                     </div>
                   </div>
                 </motion.div>

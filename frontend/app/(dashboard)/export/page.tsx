@@ -511,19 +511,6 @@ export default function ExportPage() {
                   <Activity className="w-3.5 h-3.5" />
                   <span>Track Refund Status</span>
                 </Link>}
-                <Link
-                  href="/verify-pan"
-                  onClick={() => {
-                    localStorage.removeItem('verified_pan');
-                    localStorage.removeItem('verified_name');
-                    localStorage.removeItem('parsedTaxData');
-                    localStorage.removeItem('itr_filed');
-                    localStorage.removeItem('ack_number');
-                  }}
-                  className="px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl font-semibold text-xs text-center transition-colors"
-                >
-                  + File Another Return
-                </Link>
               </div>
               <a
                 href="https://eportal.incometax.gov.in"

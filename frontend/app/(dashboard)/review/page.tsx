@@ -26,6 +26,7 @@ import { hasCapitalGainsOrLosses, investmentQuoteHref } from '@/lib/filing-price
 import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
 import { useTaxEstimate } from '@/lib/tax-estimate';
 import { BRAND_NAME } from '@/lib/brand';
+import { authApiUrl, authResponse, getSessionToken } from '@/lib/auth-session';
 
 type Form16Employer = {
   filename: string;
@@ -101,7 +102,6 @@ export default function TaxSummaryReviewPage() {
 
   const [selectedRegime, setSelectedRegime] = useState<'new' | 'old'>('new');
   const [form16Employers, setForm16Employers] = useState<Form16Employer[]>([]);
-  const [itrType, setItrType] = useState('ITR 1');
 
   // Accordion toggle states
   const [accordionOpen, setAccordionOpen] = useState({
@@ -154,43 +154,35 @@ export default function TaxSummaryReviewPage() {
 
   // Load profile from API
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-      if (token) {
-        const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-        fetch(`${API_URL}/api/profile`, {
-          headers: { Authorization: `Bearer ${token}` }
-        })
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (data) {
-              setForm16Employers(data.form16_employers ?? []);
-              setProfileData((prev) => {
-                const merged = {
-                  ...prev,
-                  gross_salary: Number(data.gross_salary ?? prev.gross_salary),
-                  deductions_80c: Number(data.deductions_80c ?? prev.deductions_80c),
-                  tds_deducted: Number(data.tds_deducted ?? prev.tds_deducted),
-                  home_loan_interest: Number(data.home_loan_interest ?? prev.home_loan_interest),
-                  capital_gains: Number(data.capital_gains ?? prev.capital_gains),
-                  other_income: Number(data.other_income ?? prev.other_income),
-                  employer_name: data.employer_name || prev.employer_name,
-                  pan: data.pan || prev.pan
-                };
-                setEditForm(merged);
-                if (hasCapitalGainsOrLosses(merged.capital_gains)) {
-                  setItrType('ITR 2');
-                }
-                return merged;
-              });
-            }
-          })
-          .catch(() => {});
-      }
-    }
+    const token = getSessionToken();
+    if (!token) return;
+    const controller = new AbortController();
+    fetch(`${authApiUrl}/api/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || controller.signal.aborted || getSessionToken() !== token) return;
+        setForm16Employers(data.form16_employers ?? []);
+        setProfileData((previous) => ({
+          ...previous,
+          gross_salary: Number(data.gross_salary ?? previous.gross_salary),
+          deductions_80c: Number(data.deductions_80c ?? previous.deductions_80c),
+          tds_deducted: Number(data.tds_deducted ?? previous.tds_deducted),
+          home_loan_interest: Number(data.home_loan_interest ?? previous.home_loan_interest),
+          capital_gains: Number(data.capital_gains ?? previous.capital_gains),
+          other_income: Number(data.other_income ?? previous.other_income),
+          employer_name: data.employer_name || previous.employer_name,
+          pan: data.pan || previous.pan,
+        }));
+      })
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
   const needsInvestmentQuote = hasCapitalGainsOrLosses(profileData.capital_gains);
+  const itrType = needsInvestmentQuote ? 'ITR 2' : 'ITR 1';
   const filingHref = needsInvestmentQuote ? investmentQuoteHref : '/compare';
   const filingAction = needsInvestmentQuote ? 'View investment quote options' : 'Compare tax regimes';
   const activeEstimate = selectedRegime === 'new' ? result?.new_regime : result?.old_regime;
@@ -218,10 +210,9 @@ export default function TaxSummaryReviewPage() {
     };
 
     try {
-      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+      const token = getSessionToken();
       if (!token) throw new Error('Sign in to save your tax details.');
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const response = await fetch(`${API_URL}/api/profile`, {
+      const response = await fetch(`${authApiUrl}/api/profile`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -229,7 +220,8 @@ export default function TaxSummaryReviewPage() {
         },
         body: JSON.stringify(updated)
       });
-      if (!response.ok) throw new Error('Could not save your tax details. Please try again.');
+      await authResponse(response, 'Could not save your tax details. Try again.');
+      if (getSessionToken() !== token) return;
       setProfileData(updated);
       localStorage.setItem('parsedTaxData', JSON.stringify(updated));
       refresh();
@@ -346,7 +338,7 @@ export default function TaxSummaryReviewPage() {
                 Tax estimate for AY {CURRENT_ASSESSMENT_YEAR}
               </h2>
               <div className="flex items-center gap-3 text-xs font-semibold text-indigo-700 mt-1">
-                <span className="cursor-pointer hover:underline">Your ITR Type: {itrType} &gt;</span>
+                <span>Estimated ITR type {itrType}</span>
                 <span>•</span>
                 <span
                   onClick={() => setSelectedRegime(selectedRegime === 'new' ? 'old' : 'new')}
