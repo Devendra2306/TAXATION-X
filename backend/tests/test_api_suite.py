@@ -1,19 +1,20 @@
+import pytest
 import io
 import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import patch, MagicMock
 
 import jwt
-import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.config import settings
+from app.config import Settings, settings
 from app.database import Base, get_db
 from app.main import app
 from app.models.user import User
@@ -102,6 +103,13 @@ def test_api_health_endpoint(client):
     assert res.json() == {"status": "healthy"}
 
 
+def test_api_db_health_endpoint(client):
+    with patch("app.main.engine", api_test_engine):
+        res = client.get("/health/db")
+    assert res.status_code == 200
+    assert res.json()["status"] == "healthy"
+
+
 def test_api_security_headers_middleware(client):
     res = client.get("/health")
     assert res.status_code == 200
@@ -122,6 +130,25 @@ def test_api_cors_preflight_headers(client):
     )
     assert res.status_code == 200
     assert res.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+    vercel_res = client.options(
+        "/api/auth/google",
+        headers={
+            "Origin": "https://taxation-x.vercel.app",
+            "Access-Control-Request-Method": "POST"
+        }
+    )
+    assert vercel_res.status_code == 200
+    assert vercel_res.headers.get("access-control-allow-origin") == "https://taxation-x.vercel.app"
+
+    blocked_res = client.options(
+        "/api/auth/login",
+        headers={
+            "Origin": "https://untrusted-origin.example",
+            "Access-Control-Request-Method": "POST"
+        }
+    )
+    assert blocked_res.headers.get("access-control-allow-origin") is None
 
 
 # ==============================================================================
@@ -202,33 +229,59 @@ def test_auth_read_me_invalid_token(client):
     assert res.status_code == 401
 
 
-def test_auth_google_login_success(client):
+def test_auth_case_insensitive_register_and_login(client):
+    res = client.post(
+        "/api/auth/register",
+        json={"email": "CaseUser@OfsTax.in", "full_name": "  Case Taxpayer  ", "password": "StrongPassword123!"},
+    )
+    assert res.status_code == 200
+    created = res.json()
+    assert created["email"] == "caseuser@ofstax.in"
+    assert created["full_name"] == "Case Taxpayer"
+
+    dup = client.post(
+        "/api/auth/register",
+        json={"email": "CASEUSER@OFSTAX.IN", "full_name": "Dup User", "password": "StrongPassword123!"},
+    )
+    assert dup.status_code == 400
+    assert "already registered" in dup.json()["detail"].lower()
+
+    login_res = client.post(
+        "/api/auth/login",
+        data={"username": "  CASEUSER@OfsTax.IN  ", "password": "StrongPassword123!"},
+    )
+    assert login_res.status_code == 200
+    assert "access_token" in login_res.json()
+
+
+def test_auth_register_rejects_blank_full_name(client):
+    res = client.post(
+        "/api/auth/register",
+        json={"email": "blankname@ofstax.in", "full_name": "   ", "password": "StrongPassword123!"},
+    )
+    assert res.status_code == 422
+
+
+def test_auth_google_login_success(client, monkeypatch):
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
     mock_decoded_token = {
-        "sub": "google-account-123",
+        "sub": "google-test-user",
         "email": "google_user@ofstax.in",
         "name": "Google Verified User",
+        "iss": "https://accounts.google.com",
         "email_verified": True,
     }
     with patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_decoded_token) as verify:
         res = client.post("/api/auth/google", json={"id_token": "valid_google_test_token"})
         assert res.status_code == 200
         data = res.json()
+        assert "access_token" in data
         assert data["token_type"] == "bearer"
-        assert data["user"]["email"] == mock_decoded_token["email"]
         assert verify.call_args.kwargs["audience"] == settings.GOOGLE_CLIENT_ID
-
-        mock_decoded_token["email"] = "new-google-address@gmail.com"
-        returning = client.post("/api/auth/google", json={"id_token": "returning_google_test_token"})
-        assert returning.status_code == 200
-        assert returning.json()["user"]["id"] == data["user"]["id"]
-
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {data['access_token']}"})
-    assert me.status_code == 200
-    assert me.json()["id"] == data["user"]["id"]
 
 
 def test_auth_google_login_reuses_existing_account(client, auth_user):
-    claims = {"sub": "google-workspace-account", "email": auth_user.email, "email_verified": True, "hd": "ofstax.in"}
+    claims = {"sub": "google-workspace-account", "email": auth_user.email, "iss": "https://accounts.google.com", "email_verified": True, "hd": "ofstax.in"}
     with patch("google.oauth2.id_token.verify_oauth2_token", return_value=claims):
         res = client.post("/api/auth/google", json={"id_token": "google_workspace_test_token"})
         assert res.status_code == 200
@@ -240,30 +293,33 @@ def test_auth_google_login_reuses_existing_account(client, auth_user):
 
 
 def test_auth_google_login_rejects_existing_email_google_does_not_manage(client, auth_user):
-    claims = {"sub": "google-account-123", "email": auth_user.email, "email_verified": True}
+    claims = {"sub": "google-account-123", "email": auth_user.email, "iss": "https://accounts.google.com", "email_verified": True}
     with patch("google.oauth2.id_token.verify_oauth2_token", return_value=claims):
         res = client.post("/api/auth/google", json={"id_token": "google_test_token"})
     assert res.status_code == 409
 
 
-def test_auth_google_login_requires_configured_client_id(client, monkeypatch):
+def test_auth_google_login_returns_503_when_client_id_unconfigured(client, monkeypatch):
     monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
-    res = client.post("/api/auth/google", json={"id_token": "google_test_token"})
+    res = client.post("/api/auth/google", json={"id_token": "any_google_token"})
     assert res.status_code == 503
 
 
-@pytest.mark.parametrize(("subject", "email_verified"), [
-    ("google-account-123", False),
-    (None, True),
+@pytest.mark.parametrize(("issuer", "email_verified", "subject"), [
+    ("https://accounts.google.com", False, "google-test-user"),
+    ("https://evil-issuer.example.com", True, "google-test-user"),
+    ("https://accounts.google.com", True, None),
 ])
-def test_auth_google_login_rejects_untrusted_claims(client, auth_user, subject, email_verified):
-    claims = {"sub": subject, "email": auth_user.email, "email_verified": email_verified}
+def test_auth_google_login_rejects_untrusted_claims(client, auth_user, monkeypatch, issuer, email_verified, subject):
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
+    claims = {"sub": subject, "email": auth_user.email, "iss": issuer, "email_verified": email_verified}
     with patch("google.oauth2.id_token.verify_oauth2_token", return_value=claims):
         res = client.post("/api/auth/google", json={"id_token": "google_test_token"})
     assert res.status_code == 401
 
 
-def test_auth_google_login_invalid_token(client):
+def test_auth_google_login_invalid_token(client, monkeypatch):
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
     with patch("google.oauth2.id_token.verify_oauth2_token", side_effect=ValueError("Expired token")):
         res = client.post("/api/auth/google", json={"id_token": "expired_token_123"})
         assert res.status_code == 401

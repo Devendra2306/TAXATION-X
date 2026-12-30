@@ -1,91 +1,315 @@
 'use client';
 
-import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { AuthModeLink } from '@/components/AuthModeLink';
-import { GoogleSignInButton } from '@/components/GoogleSignInButton';
+import { ArrowLeft, Eye, EyeOff, HelpCircle } from 'lucide-react';
+import { Logo } from '@/components/Logo';
+import { GoogleIdentityButton } from '@/components/GoogleIdentityButton';
+import { AuthBrandPanel } from '@/components/AuthBrandPanel';
+import { Alert, Button, Card, FormField, Input } from '@/components/ui';
+import {
+  clearAuthSession,
+  extractApiError,
+  fetchAuthEndpoint,
+  getApiBaseUrl,
+  persistAuthSession,
+} from '@/lib/auth-client';
 import { postAuthDestination } from '@/lib/auth-navigation';
-import { authApiUrl, saveAuthSession, signInWithPassword } from '@/lib/auth-session';
+import { readClientStorage } from '@/lib/format';
+import { serviceInquiryHref } from '@/lib/marketing';
 
-function RegistrationNotice() {
-  const registered = useSearchParams().get('registered') === 'true';
-  return registered && <p role="status" className="rounded-xl bg-accent p-3 text-sm text-primary">Account created. Log in to continue.</p>;
+const signupLinkClass = 'font-semibold text-[#092645] underline-offset-4 hover:underline';
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function SignupLink() {
+  const redirect = postAuthDestination(useSearchParams().get('redirect'));
+  const href = redirect === '/dashboard' ? '/signup' : `/signup?${new URLSearchParams({ redirect })}`;
+  return (
+    <Link href={href} className={signupLinkClass}>
+      Create an account
+    </Link>
+  );
+}
+
+function StatusNotice() {
+  const searchParams = useSearchParams();
+  const registered = searchParams.get('registered') === 'true';
+  const expired = searchParams.get('expired') === 'true';
+
+  if (registered) {
+    return (
+      <Alert variant="success" title="Account created">
+        Your account is ready. Log in below to access your tax preparation workspace.
+      </Alert>
+    );
+  }
+  if (expired) {
+    return (
+      <Alert variant="warning" title="Session expired">
+        Your session has signed out or expired. Please log in again to continue.
+      </Alert>
+    );
+  }
+  return null;
 }
 
 export default function LoginPage() {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [signInMethod, setSignInMethod] = useState<'email' | 'google' | null>(null);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const router = useRouter();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    router.prefetch(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
-    void fetch(`${authApiUrl}/health`).catch(() => {});
+    const dest = postAuthDestination(new URLSearchParams(window.location.search).get('redirect'));
+    router.prefetch(dest);
+
+    const apiBase = getApiBaseUrl();
+    if (apiBase) {
+      fetch(`${apiBase}/health`, { method: 'GET' }).catch(() => {});
+    }
+
+    const existingToken = readClientStorage('access_token');
+    if (!existingToken) return;
+
+    const controller = new AbortController();
+    fetchAuthEndpoint('/api/auth/me', {
+      headers: { Authorization: `Bearer ${existingToken}` },
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if (res.ok) {
+          router.replace(dest);
+        } else if (res.status === 401 || res.status === 403) {
+          clearAuthSession();
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
   }, [router]);
 
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (signInMethod) return;
+  const getDestination = () =>
+    postAuthDestination(new URLSearchParams(window.location.search).get('redirect'));
 
-    const form = new FormData(event.currentTarget);
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedEmail = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(cleanedEmail)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setError('Enter your password.');
+      return;
+    }
+
     setSignInMethod('email');
     setError('');
     try {
-      saveAuthSession(await signInWithPassword(String(form.get('email')).trim(), String(form.get('password'))));
-      router.replace(postAuthDestination(new URLSearchParams(window.location.search).get('redirect')));
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not sign in. Try again.');
+      const response = await fetchAuthEndpoint('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ username: cleanedEmail, password }),
+      });
+
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(extractApiError(payload, response.status, 'Incorrect email or password.'));
+      }
+
+      if (!payload?.access_token) {
+        throw new Error('Authentication server did not return a session token.');
+      }
+
+      persistAuthSession(payload);
+      router.push(getDestination());
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to log in. Verify the backend server is running and try again.',
+      );
     } finally {
       setSignInMethod(null);
     }
-  }
+  };
+
+  const handleGoogleSignIn = async (idToken: string) => {
+    setSignInMethod('google');
+    setError('');
+    try {
+      const loginResponse = await fetchAuthEndpoint('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken }),
+      });
+
+      const payload = await loginResponse.json().catch(() => null);
+      if (!loginResponse.ok) {
+        throw new Error(
+          extractApiError(payload, loginResponse.status, 'Failed to verify Google sign-in with the server.'),
+        );
+      }
+
+      persistAuthSession(payload);
+      router.push(getDestination());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
+    } finally {
+      setSignInMethod(null);
+    }
+  };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">Log in to TAXVA</h1>
-        <p className="mt-2 text-sm text-muted-foreground">New to TAXVA? <AuthModeLink page="signup">Sign up free</AuthModeLink></p>
-      </div>
-      <Suspense><RegistrationNotice /></Suspense>
-      <GoogleSignInButton
-        text="signin_with"
-        disabled={signInMethod !== null}
-        pending={signInMethod === 'google'}
-        onPendingChange={(pending) => setSignInMethod(pending ? 'google' : null)}
-        onError={setError}
-      />
-      <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-        Or use email
-      </div>
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      <form onSubmit={handleLogin} className="space-y-4">
-        <div>
-          <label htmlFor="login-email" className="mb-1.5 block text-sm font-semibold">Email address</label>
-          <input id="login-email" name="email" type="email" autoComplete="username" required className="input-field" />
-        </div>
-        <div>
-          <label htmlFor="login-password" className="mb-1.5 block text-sm font-semibold">Password</label>
-          <div className="relative">
-            <input id="login-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required className="input-field pr-12" />
-            <button
-              type="button"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute inset-y-1 right-1 grid w-10 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-primary"
-            >
-              {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-            </button>
+    <div className="flex min-h-screen bg-[#F5F7FA] text-[#092645]">
+      <AuthBrandPanel />
+
+      <main className="flex flex-1 flex-col justify-between px-4 py-8 sm:px-8 lg:px-14 xl:px-20">
+        <div className="flex items-center justify-between">
+          <div className="lg:hidden">
+            <Logo size="sm" />
           </div>
+          <Link
+            href="/"
+            className="ml-auto inline-flex min-h-[40px] items-center gap-1.5 text-xs font-semibold text-[#475569] hover:text-[#092645]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to Home</span>
+          </Link>
         </div>
-        <button type="submit" disabled={signInMethod !== null} className="btn-primary w-full">
-          {signInMethod === 'email' ? <><Loader2 size={17} className="animate-spin" aria-hidden="true" /> Logging in…</> : 'Log in'}
-        </button>
-      </form>
-      <Link href="/contact" className="block text-center text-sm font-semibold text-primary underline-offset-4 hover:underline">
-        Need help signing in?
-      </Link>
+
+        <div className="mx-auto my-8 w-full max-w-[440px]">
+          <div className="mb-6">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#9A4A07]">Welcome back</p>
+            <h1 className="mt-1 font-heading text-2xl font-extrabold tracking-tight text-[#092645] sm:text-3xl">
+              Log in to your account
+            </h1>
+            <p className="mt-1.5 text-sm text-[#475569]">
+              Continue preparing your return or review saved tax estimates.
+            </p>
+          </div>
+
+          <Card className="space-y-5 p-4 sm:p-7">
+            <Suspense fallback={null}>
+              <StatusNotice />
+            </Suspense>
+
+            {error && (
+              <Alert variant="error" title="Sign-in unsuccessful">
+                {error}
+              </Alert>
+            )}
+
+            <GoogleIdentityButton text="signin_with" disabled={signInMethod !== null} onCredential={handleGoogleSignIn} onError={setError} />
+
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#E2E8F0]" />
+              </div>
+              <div className="relative flex justify-center">
+                <span className="bg-white px-3 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                  Or with email
+                </span>
+              </div>
+            </div>
+
+            <form onSubmit={handleLogin} noValidate className="space-y-4">
+              <FormField label="Email address" htmlFor="email" required>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="username"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                />
+              </FormField>
+
+              <FormField label="Password" htmlFor="password" required>
+                <Input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  trailingElement={
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="grid size-9 cursor-pointer place-items-center rounded-md text-[#64748B] hover:bg-[#F5F7FA] hover:text-[#092645]"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                    </button>
+                  }
+                />
+              </FormField>
+
+              <Button
+                type="submit"
+                variant="primary"
+                loading={signInMethod === 'email'}
+                loadingText="Logging in…"
+                disabled={signInMethod !== null}
+                className="w-full"
+              >
+                Log in
+              </Button>
+            </form>
+
+            <div className="border-t border-[#E2E8F0] pt-4 text-center">
+              <button
+                type="button"
+                onClick={() => setRecoveryOpen((prev) => !prev)}
+                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#475569] hover:text-[#092645] hover:underline"
+              >
+                <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Forgot password or trouble signing in?</span>
+              </button>
+
+              {recoveryOpen && (
+                <div className="mt-3 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] p-3.5 text-left text-xs leading-relaxed text-[#475569]">
+                  If you signed up with Google, use <strong>Continue with Google</strong> above. For email-password account recovery, email{' '}
+                  <a href={serviceInquiryHref('account recovery')} className="font-semibold text-[#092645] underline">
+                    support
+                  </a>{' '}
+                  or visit{' '}
+                  <Link href="/contact" className="font-semibold text-[#092645] underline">
+                    Contact support
+                  </Link>
+                  .
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <p className="mt-5 text-center text-sm text-[#475569]">
+            New to TAXVA?{' '}
+            <Suspense
+              fallback={
+                <Link href="/signup" className={signupLinkClass}>
+                  Create an account
+                </Link>
+              }
+            >
+              <SignupLink />
+            </Suspense>
+          </p>
+        </div>
+
+        <p className="text-center text-xs text-[#64748B] lg:text-left">
+          Protected by encrypted HTTPS transport &amp; session tokens.
+        </p>
+      </main>
     </div>
   );
 }

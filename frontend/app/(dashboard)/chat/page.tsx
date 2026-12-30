@@ -1,47 +1,148 @@
-"use client";
+'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Send,
   Bot,
-  User,
-  Sparkles,
-  Loader2,
-  Trash2,
-  Copy,
   Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+  User,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { SafeMarkdown } from '@/components/SafeMarkdown';
 import { BRAND_NAME } from '@/lib/brand';
-import { ChatMessageText } from '@/components/ChatMessageText';
+import { formatAssessmentYearLabel, useSelectedAssessmentYear } from '@/lib/assessmentYear';
+import { getApiBaseUrl, getAuthToken } from '@/lib/auth-client';
+import { Alert, Badge, Button, Card, PageHeader, Select } from '@/components/ui';
+import { formatINR, useStorageItem } from '@/lib/format';
+import { notifyWorkflowUpdated } from '@/lib/workflow';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
+  isError?: boolean;
+  toolUsed?: string | null;
+  proposedChanges?: Record<string, unknown> | null;
 }
 
-export default function ChatPage() {
-  const initialGreeting: ChatMessage = {
-    role: 'assistant',
-    text: `Ask the ${BRAND_NAME} assistant about Form 16, deductions, or the old and new tax regimes.`,
-  };
+type ChatSessionSummary = {
+  id: number;
+  title: string;
+  assessment_year: string;
+  message_count: number;
+};
 
+const quickPrompts = [
+  { title: 'Compare Regimes', query: 'Based on my draft salary and deductions, should I choose Old or New Tax Regime?' },
+  { title: 'What-if +₹20k 80C', query: 'How much tax can I save if I invest another ₹20,000 in Section 80C?' },
+  { title: '80C & 80D Limits', query: 'What deductions can I claim under Old Regime (80C, 80D, 80CCD)?' },
+  { title: 'HRA & Capital Gains', query: 'How is HRA exemption calculated and what are STCG/LTCG equity rates?' },
+];
+
+export default function ChatPage() {
+  const [selectedAy] = useSelectedAssessmentYear();
+  const initialGreeting: ChatMessage = useMemo(
+    () => ({
+      role: 'assistant',
+      text:
+        `Hello! I am the **${BRAND_NAME} AI Tax Studio** for **${formatAssessmentYearLabel(selectedAy)}**.\n\n` +
+        'I link securely to a PII-redacted summary of your return draft (excluding PAN/bank numbers) and use TAXVA’s deterministic calculation engine for regime and tax-saving questions.',
+    }),
+    [selectedAy],
+  );
+
+  const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([initialGreeting]);
   const [loading, setLoading] = useState(false);
+  const [applyingProposed, setApplyingProposed] = useState(false);
+  const [applySuccessMsg, setApplySuccessMsg] = useState<string>('');
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const storedTaxData = useStorageItem('parsedTaxData');
+  const hasDraftContext = Boolean(storedTaxData);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [sessionsTick, setSessionsTick] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) return;
+    const controller = new AbortController();
+    fetch(`${getApiBaseUrl()}/api/chat/sessions`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data?.sessions)) {
+          setSessions(data.sessions);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [sessionsTick]);
+
+  const handleSelectSession = async (sessionIdStr: string) => {
+    if (!sessionIdStr) {
+      setActiveSessionId(null);
+      setMessages([initialGreeting]);
+      return;
+    }
+    const sid = Number(sessionIdStr);
+    const token = getAuthToken();
+    if (!token || !sid) return;
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/chat/sessions/${sid}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setActiveSessionId(sid);
+      const loaded: ChatMessage[] = Array.isArray(data.messages)
+        ? data.messages.map((m: { role: 'user' | 'assistant'; content: string; tool_used?: string | null }) => ({
+            role: m.role,
+            text: m.content,
+            toolUsed: m.tool_used ?? null,
+          }))
+        : [];
+      setMessages(loaded.length > 0 ? loaded : [initialGreeting]);
+    } catch {}
+  };
+
+  const handleNewConversation = () => {
+    setActiveSessionId(null);
+    setMessages([initialGreeting]);
+    setLastFailedPrompt(null);
+    setApplySuccessMsg('');
+  };
+
+  const handleDeleteSession = async () => {
+    if (!activeSessionId) {
+      handleNewConversation();
+      return;
+    }
+    const token = getAuthToken();
+    if (token) {
+      await fetch(`${getApiBaseUrl()}/api/chat/sessions/${activeSessionId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
+    setSessionsTick((n) => n + 1);
+    handleNewConversation();
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
-
-  const quickPrompts = [
-    { title: 'Compare Regimes', query: 'Based on my salary, should I choose Old or New Tax Regime?' },
-    { title: '80C & 80D Deductions', query: 'What are all the deductions I can claim to reduce tax under Old Regime?' },
-    { title: 'HRA Exemption Formula', query: 'How can I calculate my maximum HRA exemption?' },
-    { title: 'Capital gains', query: 'What are the latest STCG and LTCG tax rates on shares and mutual funds?' },
-  ];
 
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || input).trim();
@@ -51,51 +152,74 @@ export default function ChatPage() {
     const currentMessages = [...messages, userMessage];
     setMessages(currentMessages);
     setInput('');
+    setLastFailedPrompt(null);
+    setApplySuccessMsg('');
     setLoading(true);
 
     try {
-      const parsedData = typeof window !== 'undefined' ? localStorage.getItem('parsedTaxData') : null;
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+      const parsedData = localStorage.getItem('parsedTaxData');
+      const token = getAuthToken();
 
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      let userContext = null;
+      let userContext: Record<string, unknown> | null = null;
       if (parsedData) {
         try {
-          userContext = JSON.parse(parsedData);
+          const raw = JSON.parse(parsedData);
+          userContext = {
+            gross_salary: raw.gross_salary,
+            deductions_80c: raw.deductions_80c,
+            tds_deducted: raw.tds_deducted,
+            other_income: raw.other_income,
+            home_loan_interest: raw.home_loan_interest,
+            capital_gains: raw.capital_gains,
+          };
         } catch {
           userContext = null;
         }
       }
 
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-      const res = await fetch(`${API_URL}/api/chat`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/chat`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          messages: currentMessages.map((m) => ({ role: m.role, content: m.text })),
+          session_id: activeSessionId,
+          assessment_year: selectedAy,
+          messages: currentMessages
+            .filter((m) => !m.isError)
+            .map((m) => ({ role: m.role, content: m.text })),
           user_context: userContext,
         }),
       });
 
       if (!res.ok) {
-        throw new Error(`Failed to fetch (${res.status})`);
+        throw new Error(`Chat API returned ${res.status}`);
       }
 
       const data = await res.json();
-      setMessages([...currentMessages, { role: 'assistant', text: data.reply }]);
-    } catch (error) {
-      console.error('Chat error:', error);
+      if (data.session_id && !activeSessionId) {
+        setActiveSessionId(Number(data.session_id));
+      }
       setMessages([
         ...currentMessages,
         {
           role: 'assistant',
-          text: 'The assistant is temporarily unavailable. Try again in a moment.',
+          text: data.reply,
+          toolUsed: data.tool_results?.tool_used ?? null,
+          proposedChanges: data.proposed_changes ?? null,
+        },
+      ]);
+      setSessionsTick((n) => n + 1);
+    } catch (error) {
+      console.error('Chat error:', error);
+      setLastFailedPrompt(text);
+      setMessages([
+        ...currentMessages,
+        {
+          role: 'assistant',
+          isError: true,
+          text: 'Unable to reach the AI assistant right now. Check your connection and retry your question.',
         },
       ]);
     } finally {
@@ -103,113 +227,188 @@ export default function ChatPage() {
     }
   };
 
-  const copyToClipboard = async (text: string, idx: number) => {
+  const handleApplyProposedChange = async (proposed: Record<string, unknown>) => {
+    const token = getAuthToken();
+    if (!token) return;
+    setApplyingProposed(true);
+    setApplySuccessMsg('');
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedIdx(idx);
-      setTimeout(() => setCopiedIdx(null), 2000);
-    } catch {
-      setCopiedIdx(null);
+      const payload: Record<string, unknown> = { assessment_year: selectedAy };
+      for (const [k, v] of Object.entries(proposed)) {
+        if (k !== 'requires_user_confirmation' && typeof v === 'number') {
+          payload[k] = v;
+        }
+      }
+      const res = await fetch(`${getApiBaseUrl()}/api/profile`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        setApplySuccessMsg('Confirmed tax deduction update saved to your active return draft.');
+        notifyWorkflowUpdated();
+      }
+    } finally {
+      setApplyingProposed(false);
     }
   };
 
+  const copyToClipboard = (text: string, idx: number) => {
+    navigator.clipboard.writeText(text);
+    setCopiedIdx(idx);
+    setTimeout(() => setCopiedIdx(null), 2000);
+  };
+
   return (
-    <div className="max-w-5xl mx-auto space-y-4 pb-12 h-[calc(100vh-5.5rem)] flex flex-col font-sans">
-      {/* Header with Encryption Trust Badge */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 px-6 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            {BRAND_NAME} AI Tax Studio
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Ask about tax concepts or use your draft to compare regimes.
-          </p>
+    <div className="flex min-h-[540px] flex-col gap-4 pb-2 lg:h-[calc(100dvh-7rem)]">
+      <PageHeader
+        breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Tax Studio' }]}
+        title={`${BRAND_NAME} AI Tax Studio`}
+        subtitle={`Context-aware guidance powered by TAXVA's deterministic tax engine (${formatAssessmentYearLabel(selectedAy)}).`}
+        actions={
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {hasDraftContext && <Badge variant="orange">Draft Context Linked (PAN Redacted)</Badge>}
+            {sessions.length > 0 && (
+              <Select
+                aria-label="Conversation history"
+                value={activeSessionId ? String(activeSessionId) : ''}
+                onChange={(e) => void handleSelectSession(e.target.value)}
+                className="w-full sm:w-auto sm:max-w-[200px]"
+              >
+                <option value="">Current / New Chat</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={String(s.id)}>
+                    {s.title} ({s.message_count})
+                  </option>
+                ))}
+              </Select>
+            )}
+            <Button variant="secondary" size="sm" onClick={handleNewConversation}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>New</span>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void handleDeleteSession()}>
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{activeSessionId ? 'Delete' : 'Clear'}</span>
+            </Button>
+          </div>
+        }
+      />
+
+      {applySuccessMsg && <Alert variant="success">{applySuccessMsg}</Alert>}
+
+      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* Disclaimer Strip */}
+        <div className="flex items-center gap-2 border-b border-[#E2E8F0] bg-[#FFF2E6]/60 px-4 py-2 text-xs text-[#092645]">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-[#9A4A07]" aria-hidden="true" />
+          <span>
+            Informational guidance only — not guaranteed professional tax or CA representation. Do not enter PANs, bank details, or OTPs.
+          </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-
-
-          <button
-            onClick={() => setMessages([initialGreeting])}
-            disabled={loading}
-            title="Clear Chat History"
-            className="flex items-center gap-1 text-xs text-slate-500 hover:text-red-600 bg-slate-100 hover:bg-red-50 border border-slate-200/60 px-3 py-1.5 rounded-xl transition-all"
-          >
-            <Trash2 size={13} />
-            <span className="hidden sm:inline">Clear</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Main Chat Interface */}
-      <div className="flex-1 bg-white rounded-3xl border border-slate-200/80 shadow-sm flex flex-col overflow-hidden">
-        {/* Messages Stream */}
-        <div className="flex-1 p-6 overflow-y-auto space-y-5 bg-slate-50/50 custom-scrollbar">
+        {/* Messages Log */}
+        <div role="log" aria-label="AI Tax Studio conversation" className="min-h-[300px] flex-1 space-y-4 overflow-y-auto bg-[#F5F7FA] p-3.5 sm:p-6">
           {messages.map((msg, idx) => (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
+            <div
               key={idx}
-              className={`flex gap-3.5 max-w-[85%] ${msg.role === 'user' ? 'ml-auto flex-row-reverse' : ''}`}
+              className={`flex max-w-[90%] gap-3 sm:max-w-[80%] ${msg.role === 'user' ? 'ml-auto flex-row-reverse' : ''}`}
             >
               <div
-                className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 mt-0.5 shadow-xs ${
+                className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg ${
                   msg.role === 'user'
-                    ? 'bg-primary text-white'
-                    : 'bg-indigo-50 border border-indigo-100 text-indigo-600'
+                    ? 'bg-[#092645] text-white'
+                    : 'border border-[#E2E8F0] bg-white text-[#092645]'
                 }`}
               >
-                {msg.role === 'user' ? <User size={18} /> : <Bot size={18} />}
+                {msg.role === 'user' ? <User className="h-4 w-4" aria-hidden="true" /> : <Bot className="h-4 w-4" aria-hidden="true" />}
               </div>
 
-              <div className="relative group">
+              <div className="min-w-0 space-y-1.5">
                 <div
-                  className={`p-4 rounded-3xl ${
+                  className={`rounded-xl px-4 py-3 shadow-2xs ${
                     msg.role === 'user'
-                      ? 'bg-primary text-white rounded-tr-xs shadow-md shadow-primary/10'
-                      : 'bg-white border border-slate-200/90 text-slate-800 rounded-tl-xs shadow-sm'
+                      ? 'bg-[#092645] text-white'
+                      : msg.isError
+                      ? 'border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+                      : 'border border-[#E2E8F0] bg-white text-[#092645]'
                   }`}
                 >
                   {msg.role === 'user' ? (
                     <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                   ) : (
-                    <ChatMessageText text={msg.text} />
+                    <>
+                      {msg.toolUsed && (
+                        <div className="mb-2">
+                          <Badge variant="navy">Verified Calculation Tool: {msg.toolUsed}</Badge>
+                        </div>
+                      )}
+                      <SafeMarkdown content={msg.text} />
+                    </>
                   )}
                 </div>
 
-                {msg.role === 'assistant' && (
+                {msg.proposedChanges && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#F58220]/40 bg-[#FFF2E6] px-3 py-2 text-xs">
+                    <span className="font-semibold text-[#092645]">
+                      Proposed update:{' '}
+                      {Object.entries(msg.proposedChanges)
+                        .filter(([k]) => k !== 'requires_user_confirmation')
+                        .map(([k, v]) => `${k} = ${typeof v === 'number' ? formatINR(v) : String(v)}`)
+                        .join(', ')}
+                    </span>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      loading={applyingProposed}
+                      onClick={() => void handleApplyProposedChange(msg.proposedChanges!)}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Confirm &amp; Apply to Draft</span>
+                    </Button>
+                  </div>
+                )}
+
+                {msg.role === 'assistant' && !msg.isError && (
                   <button
+                    type="button"
                     onClick={() => copyToClipboard(msg.text, idx)}
-                    className="absolute -bottom-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity bg-white border border-slate-200 shadow-xs text-slate-500 hover:text-slate-800 rounded-lg p-1 text-[11px] flex items-center gap-1"
-                    title="Copy Answer"
+                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold text-[#64748B] hover:bg-white hover:text-[#092645]"
                   >
                     {copiedIdx === idx ? (
                       <>
-                        <Check size={12} className="text-emerald-600" />
-                        <span className="text-emerald-600 font-medium">Copied</span>
+                        <Check className="h-3 w-3 text-[#15803D]" aria-hidden="true" />
+                        <span className="text-[#15803D]">Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy size={12} />
-                        <span>Copy</span>
+                        <Copy className="h-3 w-3" aria-hidden="true" />
+                        <span>Copy response</span>
                       </>
                     )}
                   </button>
                 )}
+
+                {msg.isError && lastFailedPrompt && idx === messages.length - 1 && (
+                  <Button variant="secondary" size="sm" onClick={() => void handleSend(lastFailedPrompt)}>
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Retry Question</span>
+                  </Button>
+                )}
               </div>
-            </motion.div>
+            </div>
           ))}
 
           {loading && (
-            <div className="flex gap-3.5 items-start">
-              <div className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
-                <Bot size={18} />
+            <div className="flex items-start gap-3" role="status">
+              <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#E2E8F0] bg-white text-[#092645]">
+                <Bot className="h-4 w-4" aria-hidden="true" />
               </div>
-              <div className="p-4 bg-white border border-slate-200 rounded-3xl rounded-tl-xs shadow-sm flex items-center gap-3">
-                <Loader2 size={18} className="animate-spin text-primary" />
-                <span className="text-xs text-slate-600 font-medium">
-                  {BRAND_NAME} AI verifying Income Tax Act provisions...
-                </span>
+              <div className="flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-sm text-[#475569]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#F58220]" aria-hidden="true" />
+                <span>Analyzing tax provisions…</span>
               </div>
             </div>
           )}
@@ -217,57 +416,55 @@ export default function ChatPage() {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Quick Prompt Cards */}
+        {/* Quick Suggested Questions */}
         {messages.length <= 3 && (
-          <div className="p-3 bg-slate-50 border-t border-slate-100 overflow-x-auto whitespace-nowrap scrollbar-none flex gap-2">
-            {quickPrompts.map((q, i) => (
+          <div className="flex flex-wrap gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3">
+            {quickPrompts.map((q) => (
               <button
-                key={i}
-                onClick={() => handleSend(q.query)}
+                key={q.title}
+                type="button"
+                onClick={() => void handleSend(q.query)}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white text-slate-700 hover:text-primary hover:border-primary/40 px-3.5 py-2 rounded-xl border border-slate-200/80 shadow-2xs transition-all shrink-0 active:scale-95"
+                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F5F7FA] px-3 py-1.5 text-xs font-semibold text-[#092645] transition-colors hover:border-[#F58220] hover:bg-[#FFF2E6] disabled:opacity-50"
               >
-                <Sparkles size={12} className="text-amber-500" />
-                {q.title}
+                <Sparkles className="h-3.5 w-3.5 text-[#F58220]" aria-hidden="true" />
+                <span>{q.title}</span>
               </button>
             ))}
           </div>
         )}
 
         {/* Input Form */}
-        <div className="p-4 bg-white border-t border-slate-200">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend();
-            }}
-            className="relative flex items-center"
-          >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSend();
+          }}
+          className="shrink-0 border-t border-[#E2E8F0] bg-white p-3 sm:p-4"
+        >
+          <div className="flex items-center gap-2">
             <input
               type="text"
+              aria-label="Ask a tax question"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about 80C, 80D, capital gains, Old vs New regime, Form 16..."
+              placeholder="Ask about 80C, 80D, HRA, capital gains, or Old vs New regime..."
               disabled={loading}
-              className="w-full bg-slate-100/80 border border-slate-200/80 rounded-2xl pl-5 pr-14 py-4 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary focus:bg-white transition-all placeholder:text-slate-400 font-medium"
+              className="input-field flex-1"
             />
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={!input.trim() || loading}
-              className="absolute right-2.5 w-10 h-10 bg-primary text-white rounded-xl flex items-center justify-center hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+              aria-label="Send question"
+              className="shrink-0 px-4"
             >
-              <Send size={18} />
-            </button>
-          </form>
-
-          <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 px-1 font-medium">
-            <span className="flex items-center gap-1">
-              Keep PAN, passwords, and OTPs out of chat.
-            </span>
-            <span>Section 115BAC & Old Regime Ready</span>
+              <Send className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Send</span>
+            </Button>
           </div>
-        </div>
-      </div>
+        </form>
+      </Card>
     </div>
   );
 }
