@@ -9,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
 from app.models.api_usage import ApiUsageLog
+from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.models.payment import Payment, PaymentOrder
 from app.models.tax_profile import TaxProfile
@@ -54,6 +55,7 @@ def test_postgres_concurrent_first_submits_only_call_sandbox_once(record_payment
         setup_session.query(TaxComputation).filter(TaxComputation.user_id == existing_user.id).delete()
         setup_session.query(TaxProfile).filter(TaxProfile.user_id == existing_user.id).delete()
         setup_session.query(ApiUsageLog).filter(ApiUsageLog.user_id == existing_user.id).delete()
+        setup_session.query(AuditLog).filter(AuditLog.user_id == existing_user.id).delete()
         payment_ids = select(Payment.id).where(Payment.user_id == existing_user.id)
         setup_session.query(PaymentOrder).filter(PaymentOrder.payment_id.in_(payment_ids)).delete()
         setup_session.query(Payment).filter(Payment.user_id == existing_user.id).delete()
@@ -145,6 +147,7 @@ def test_postgres_concurrent_first_submits_only_call_sandbox_once(record_payment
     verify_session.query(TaxComputation).filter(TaxComputation.user_id == user_id).delete()
     verify_session.query(TaxProfile).filter(TaxProfile.user_id == user_id).delete()
     verify_session.query(ApiUsageLog).filter(ApiUsageLog.user_id == user_id).delete()
+    verify_session.query(AuditLog).filter(AuditLog.user_id == user_id).delete()
     payment_ids = select(Payment.id).where(Payment.user_id == user_id)
     verify_session.query(PaymentOrder).filter(PaymentOrder.payment_id.in_(payment_ids)).delete()
     verify_session.query(Payment).filter(Payment.user_id == user_id).delete()
