@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BRAND_NAME } from '@/lib/brand';
+import { ChatMessageText } from '@/components/ChatMessageText';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -116,53 +117,6 @@ export default function Chatbot({ isOpen, onOpenChange }: ChatbotProps) {
     router.push('/chat');
   };
 
-  // Simple Markdown renderer for bullet points, bold text, headings
-  const renderFormattedText = (content: string) => {
-    const lines = content.split('\n');
-    return (
-      <div className="space-y-1.5 text-[13.5px] leading-relaxed">
-        {lines.map((line, idx) => {
-          if (!line.trim()) {
-            return <div key={idx} className="h-1.5" />;
-          }
-          if (line.startsWith('### ')) {
-            return (
-              <h4 key={idx} className="font-bold text-slate-900 text-sm mt-2 mb-1 flex items-center gap-1.5">
-                {line.replace('### ', '')}
-              </h4>
-            );
-          }
-          if (line.startsWith('**') && line.endsWith('**')) {
-            return (
-              <p key={idx} className="font-bold text-slate-800">
-                {line.replace(/\*\*/g, '')}
-              </p>
-            );
-          }
-          if (line.startsWith('- ') || line.startsWith('* ')) {
-            const raw = line.substring(2);
-            return (
-              <div key={idx} className="flex items-start gap-2 pl-1">
-                <span className="text-indigo-600 font-bold shrink-0 mt-0.5">•</span>
-                <span dangerouslySetInnerHTML={{
-                  __html: raw.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                }} />
-              </div>
-            );
-          }
-          return (
-            <p
-              key={idx}
-              dangerouslySetInnerHTML={{
-                __html: line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-              }}
-            />
-          );
-        })}
-      </div>
-    );
-  };
-
   return (
     <>
       {/* Floating Trigger FAB */}
@@ -221,6 +175,7 @@ export default function Chatbot({ isOpen, onOpenChange }: ChatbotProps) {
                   </button>
                   <button
                     onClick={handleClearChat}
+                    disabled={isLoading}
                     aria-label="Clear conversation"
                     className="p-1.5 rounded-lg hover:bg-white/10 hover:text-white transition-colors"
                   >
@@ -262,7 +217,7 @@ export default function Chatbot({ isOpen, onOpenChange }: ChatbotProps) {
                     {msg.role === 'user' ? (
                       <p className="text-[13.5px] leading-relaxed whitespace-pre-wrap">{msg.content}</p>
                     ) : (
-                      renderFormattedText(msg.content)
+                      <ChatMessageText text={msg.content} />
                     )}
                   </div>
                 </div>

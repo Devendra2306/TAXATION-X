@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from typing import Dict, Any, Optional
+from typing import Annotated, Dict, Any, Optional
 from datetime import datetime, date
 import re
 
@@ -14,6 +15,19 @@ from app.core.assessment_year import current_assessment_year, validate_assessmen
 from app.services.filing_payment import require_filing_payment
 
 router = APIRouter()
+
+ProfileAmount = Annotated[float, Field(ge=-1_000_000_000_000, le=1_000_000_000_000, allow_inf_nan=False)]
+
+
+class ProfileUpdate(BaseModel):
+    gross_salary: ProfileAmount = 0
+    deductions_80c: ProfileAmount = 0
+    tds_deducted: ProfileAmount = 0
+    home_loan_interest: ProfileAmount = 0
+    capital_gains: ProfileAmount = 0
+    other_income: ProfileAmount = 0
+    employer_name: str | None = None
+    pan: str | None = None
 
 @router.get("")
 def get_profile(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -36,26 +50,21 @@ def get_profile(db: Session = Depends(get_db), current_user: User = Depends(get_
     }
 
 @router.post("")
-def save_profile(data: Dict[str, Any], db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def save_profile(data: ProfileUpdate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile = db.query(TaxProfile).filter(TaxProfile.user_id == current_user.id).first()
     
     if not profile:
         profile = TaxProfile(user_id=current_user.id)
         db.add(profile)
         
-    profile.gross_salary = data.get("gross_salary", profile.gross_salary)
-    profile.deductions_80c = data.get("deductions_80c", profile.deductions_80c)
-    profile.tds_deducted = data.get("tds_deducted", profile.tds_deducted)
-    profile.home_loan_interest = data.get("home_loan_interest", profile.home_loan_interest)
-    profile.capital_gains = data.get("capital_gains", profile.capital_gains)
-    profile.other_income = data.get("other_income", profile.other_income)
-    profile.employer_name = data.get("employer_name", profile.employer_name)
-    updated_pan = data.get("pan", profile.pan)
+    updates = data.model_dump(exclude_unset=True)
+    updated_pan = updates.get("pan", profile.pan)
     if updated_pan != profile.pan:
         form16_import = db.get(Form16Import, current_user.id)
         if form16_import:
             db.delete(form16_import)
-    profile.pan = updated_pan
+    for field, value in updates.items():
+        setattr(profile, field, value)
     
     db.commit()
     return {"message": "Profile saved successfully"}

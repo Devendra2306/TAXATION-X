@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import timedelta
 import jwt
 import logging
 import requests
+import secrets
 from cachecontrol import CacheControl
+from google.auth.exceptions import GoogleAuthError, TransportError
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
 
@@ -18,6 +21,15 @@ logger = logging.getLogger(__name__)
 
 # Reuse Google's public certificates for the lifetime set by its HTTP cache headers.
 _google_request_adapter = google_requests.Request(session=CacheControl(requests.Session()))
+_GOOGLE_CLOCK_SKEW_SECONDS = 10
+_GOOGLE_VERIFICATION_REASONS = (
+    ("Token used too early", "issued_in_future"),
+    ("Token expired", "expired"),
+    ("Token has wrong audience", "audience_mismatch"),
+    ("Wrong issuer", "issuer_mismatch"),
+    ("Certificate for key id", "unknown_signing_key"),
+    ("Could not verify token signature", "invalid_signature"),
+)
 
 router = APIRouter()
 
@@ -78,7 +90,13 @@ def register_user(request: Request, user: schemas.UserCreate, db: Session = Depe
     new_user = models.User(email=user.email, full_name=user.full_name, hashed_password=hashed_password)
     
     db.add(new_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.query(models.User).filter(models.User.email == user.email).first():
+            raise HTTPException(status_code=400, detail="Email already registered")
+        raise
     db.refresh(new_user)
     return new_user
 
@@ -104,57 +122,75 @@ def login_for_access_token(request: Request, form_data: OAuth2PasswordRequestFor
 @router.post("/google", response_model=schemas.Token)
 @limiter.limit("10/minute")
 def google_login(request: Request, auth_data: schemas.GoogleAuthRequest, db: Session = Depends(get_db)):
-    """
-    Secure Google Login endpoint.
-    Verifies the Firebase ID token server-side before trusting any user data.
-    If user doesn't exist, creates them silently. Returns standard JWT token.
-    """
+    if not settings.GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=503, detail="Google sign-in is unavailable.")
+
     try:
-        decoded_token = google_id_token.verify_firebase_token(
+        decoded_token = google_id_token.verify_oauth2_token(
             auth_data.id_token,
             _google_request_adapter,
-            audience=settings.FIREBASE_PROJECT_ID,
+            audience=settings.GOOGLE_CLIENT_ID,
+            clock_skew_in_seconds=_GOOGLE_CLOCK_SKEW_SECONDS,
         )
-    except Exception:
-        logger.warning("Google auth failed: Firebase ID token verification failed")
+    except TransportError:
+        logger.warning("Unable to fetch Google sign-in verification keys")
+        raise HTTPException(status_code=503, detail="Google sign-in is temporarily unavailable.")
+    except (ValueError, GoogleAuthError) as error:
+        # Verification exceptions can contain token claims. Log only a fixed reason.
+        message = str(error)
+        reason = next(
+            (reason for prefix, reason in _GOOGLE_VERIFICATION_REASONS if message.startswith(prefix)),
+            "invalid_token",
+        )
+        logger.info("Google ID token verification failed (%s)", reason)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired Google authentication token. Please try again.",
         )
-    
-    if (
-        decoded_token.get("iss") != f"https://securetoken.google.com/{settings.FIREBASE_PROJECT_ID}"
-        or decoded_token.get("email_verified") is not True
-    ):
+
+    subject = decoded_token.get("sub")
+    email = decoded_token.get("email")
+    if not isinstance(subject, str) or not 1 <= len(subject) <= 255:
+        raise HTTPException(status_code=401, detail="Google authentication token has no valid account ID.")
+    if not isinstance(email, str) or not email or decoded_token.get("email_verified") is not True:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Google sign-in requires a verified email from the configured Firebase project.",
+            detail="Google sign-in requires a verified email address.",
         )
 
-    email = decoded_token.get("email")
-    full_name = decoded_token.get("name", "Google User")
-    
-    if not email:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Google account does not have an email address.",
-        )
-    
-    user = db.query(models.User).filter(models.User.email == email).first()
-    
-    if not user:
-        # Create shadow account for Google user (password is a randomized impossible hash)
-        import secrets
-        random_hash = security.get_password_hash(secrets.token_urlsafe(32))
-        user = models.User(
-            email=email, 
-            full_name=full_name, 
-            hashed_password=random_hash
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        
+    identity = db.get(models.GoogleIdentity, subject)
+    if identity is None:
+        user = db.query(models.User).filter(models.User.email == email).first()
+        if user is None:
+            user = models.User(
+                email=email,
+                full_name=decoded_token.get("name"),
+                hashed_password=security.get_password_hash(secrets.token_urlsafe(32)),
+            )
+        else:
+            # Match pre-existing accounts only when Google manages the email address.
+            google_manages_email = email.lower().endswith("@gmail.com") or bool(decoded_token.get("hd"))
+            already_linked = db.query(models.GoogleIdentity).filter_by(user_id=user.id).first()
+            if not google_manages_email or already_linked:
+                raise HTTPException(
+                    status_code=409,
+                    detail="This email already belongs to an account. Use your original sign-in method or contact support.",
+                )
+
+        identity = models.GoogleIdentity(subject=subject, user=user)
+        db.add(identity)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            identity = db.get(models.GoogleIdentity, subject)
+            if identity is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="The account changed during sign-in. Please try again.",
+                )
+
+    user = identity.user
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = security.create_access_token(
         data={"sub": user.email}, expires_delta=access_token_expires

@@ -1,5 +1,5 @@
 from ..database import Base
-from .user import User
+from .user import GoogleIdentity, User
 from .document import Document
 from .form16_import import Form16Import
 from .tax_profile import TaxProfile

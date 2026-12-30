@@ -1,13 +1,19 @@
-import pytest
 import io
+import json
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.config import Settings, settings
+from app.config import settings
 from app.database import Base, get_db
 from app.main import app
 from app.models.user import User
@@ -198,42 +204,104 @@ def test_auth_read_me_invalid_token(client):
 
 def test_auth_google_login_success(client):
     mock_decoded_token = {
+        "sub": "google-account-123",
         "email": "google_user@ofstax.in",
         "name": "Google Verified User",
-        "iss": f"https://securetoken.google.com/{settings.FIREBASE_PROJECT_ID}",
         "email_verified": True,
     }
-    with patch("google.oauth2.id_token.verify_firebase_token", return_value=mock_decoded_token) as verify:
-        res = client.post("/api/auth/google", json={"id_token": "valid_firebase_test_token"})
+    with patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_decoded_token) as verify:
+        res = client.post("/api/auth/google", json={"id_token": "valid_google_test_token"})
         assert res.status_code == 200
         data = res.json()
-        assert "access_token" in data
         assert data["token_type"] == "bearer"
-        assert verify.call_args.kwargs["audience"] == settings.FIREBASE_PROJECT_ID
+        assert data["user"]["email"] == mock_decoded_token["email"]
+        assert verify.call_args.kwargs["audience"] == settings.GOOGLE_CLIENT_ID
+
+        mock_decoded_token["email"] = "new-google-address@gmail.com"
+        returning = client.post("/api/auth/google", json={"id_token": "returning_google_test_token"})
+        assert returning.status_code == 200
+        assert returning.json()["user"]["id"] == data["user"]["id"]
+
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {data['access_token']}"})
+    assert me.status_code == 200
+    assert me.json()["id"] == data["user"]["id"]
 
 
-def test_firebase_project_id_is_required(monkeypatch):
-    monkeypatch.delenv("FIREBASE_PROJECT_ID")
-    with pytest.raises(ValidationError, match="FIREBASE_PROJECT_ID"):
-        Settings(_env_file=None)
+def test_auth_google_login_reuses_existing_account(client, auth_user):
+    claims = {"sub": "google-workspace-account", "email": auth_user.email, "email_verified": True, "hd": "ofstax.in"}
+    with patch("google.oauth2.id_token.verify_oauth2_token", return_value=claims):
+        res = client.post("/api/auth/google", json={"id_token": "google_workspace_test_token"})
+        assert res.status_code == 200
+        assert res.json()["user"]["id"] == auth_user.id
+
+        claims["sub"] = "different-google-account"
+        res = client.post("/api/auth/google", json={"id_token": "different_google_test_token"})
+        assert res.status_code == 409
 
 
-@pytest.mark.parametrize(("issuer", "email_verified"), [
-    ("https://securetoken.google.com/firebase-test-project", False),
-    ("https://securetoken.google.com/other-project", True),
+def test_auth_google_login_rejects_existing_email_google_does_not_manage(client, auth_user):
+    claims = {"sub": "google-account-123", "email": auth_user.email, "email_verified": True}
+    with patch("google.oauth2.id_token.verify_oauth2_token", return_value=claims):
+        res = client.post("/api/auth/google", json={"id_token": "google_test_token"})
+    assert res.status_code == 409
+
+
+def test_auth_google_login_requires_configured_client_id(client, monkeypatch):
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
+    res = client.post("/api/auth/google", json={"id_token": "google_test_token"})
+    assert res.status_code == 503
+
+
+@pytest.mark.parametrize(("subject", "email_verified"), [
+    ("google-account-123", False),
+    (None, True),
 ])
-def test_auth_google_login_rejects_untrusted_claims(client, auth_user, issuer, email_verified):
-    claims = {"email": auth_user.email, "iss": issuer, "email_verified": email_verified}
-    with patch("google.oauth2.id_token.verify_firebase_token", return_value=claims):
-        res = client.post("/api/auth/google", json={"id_token": "firebase_test_token"})
+def test_auth_google_login_rejects_untrusted_claims(client, auth_user, subject, email_verified):
+    claims = {"sub": subject, "email": auth_user.email, "email_verified": email_verified}
+    with patch("google.oauth2.id_token.verify_oauth2_token", return_value=claims):
+        res = client.post("/api/auth/google", json={"id_token": "google_test_token"})
     assert res.status_code == 401
 
 
 def test_auth_google_login_invalid_token(client):
-    with patch("google.oauth2.id_token.verify_firebase_token", side_effect=Exception("Expired token")):
+    with patch("google.oauth2.id_token.verify_oauth2_token", side_effect=ValueError("Expired token")):
         res = client.post("/api/auth/google", json={"id_token": "expired_token_123"})
         assert res.status_code == 401
         assert "invalid or expired google" in res.json()["detail"].lower()
+
+
+def test_auth_google_clock_skew_and_audience(client, caplog):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode()
+    cert_response = SimpleNamespace(status=200, data=json.dumps({"test-key": public_key}).encode())
+    now = datetime.now(timezone.utc)
+    claims = {
+        "sub": "google-clock-test",
+        "email": "clock-test@example.com",
+        "email_verified": True,
+        "iss": "https://accounts.google.com",
+        "aud": settings.GOOGLE_CLIENT_ID,
+        "iat": now + timedelta(seconds=3),
+        "exp": now + timedelta(minutes=5),
+    }
+
+    with patch("app.routers.auth._google_request_adapter", return_value=cert_response):
+        for changes, expected in [
+            ({}, 200),
+            ({"iat": now + timedelta(minutes=1)}, 401),
+            ({"iat": now - timedelta(minutes=5), "exp": now - timedelta(minutes=1)}, 401),
+            ({"aud": "another-app.apps.googleusercontent.com"}, 401),
+        ]:
+            token = jwt.encode({**claims, **changes}, key, algorithm="RS256", headers={"kid": "test-key"})
+            with caplog.at_level("INFO", logger="app.routers.auth"):
+                response = client.post("/api/auth/google", json={"id_token": token})
+            assert response.status_code == expected
+
+    assert "audience_mismatch" in caplog.text
+    assert "another-app.apps.googleusercontent.com" not in caplog.text
 
 
 # ==============================================================================
@@ -244,6 +312,14 @@ def test_profile_get_empty_when_not_created(client, auth_headers):
     res = client.get("/api/profile", headers=auth_headers)
     assert res.status_code == 200
     assert res.json() == {}
+
+
+def test_profile_rejects_invalid_amount_without_overwriting_saved_data(client, auth_headers):
+    assert client.post("/api/profile", headers=auth_headers, json={"gross_salary": 850_000}).status_code == 200
+    response = client.post("/api/profile", headers=auth_headers, json={"gross_salary": "invalid"})
+    assert response.status_code == 422
+    profile = client.get("/api/profile", headers=auth_headers)
+    assert profile.json()["gross_salary"] == 850_000
 
 
 def test_profile_save_and_retrieve(client, auth_headers):
@@ -396,6 +472,22 @@ def test_chat_with_mocked_gemini_model(client):
         res = client.post("/api/chat", json=payload)
         assert res.status_code == 200
         assert res.json()["reply"] == "Hello! Under the New Regime AY 2026-27, zero tax applies up to ₹12.75 Lakhs."
+
+
+def test_chat_sends_tax_amounts_without_account_identifiers(client, auth_headers, auth_user):
+    mock_model = MagicMock()
+    mock_chat = mock_model.start_chat.return_value
+    mock_chat.send_message.return_value.text = "Tax overview"
+    with patch("app.routers.chat.gemini_model", mock_model):
+        response = client.post("/api/chat", headers=auth_headers, json={
+            "messages": [{"role": "user", "content": "Review my draft."}],
+            "user_context": {"gross_salary": 850_000, "pan": "ABCDE1234F"},
+        })
+    assert response.status_code == 200
+    prompt = mock_chat.send_message.call_args.args[0]
+    assert "850000.0" in prompt
+    assert "ABCDE1234F" not in prompt
+    assert auth_user.email not in prompt
 
 
 # ==============================================================================

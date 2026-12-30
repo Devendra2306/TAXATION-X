@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
-from typing import List, Dict, Optional
-from pydantic import BaseModel
+from typing import Annotated, List, Optional
+from pydantic import BaseModel, Field
 import logging
 import google.generativeai as genai
 from app.config import settings
@@ -28,9 +28,22 @@ class ChatMessage(BaseModel):
     role: str
     content: str
 
+
+ContextAmount = Annotated[float, Field(ge=-1_000_000_000_000, le=1_000_000_000_000, allow_inf_nan=False)]
+
+
+class TaxChatContext(BaseModel):
+    gross_salary: ContextAmount | None = None
+    deductions_80c: ContextAmount | None = None
+    tds_deducted: ContextAmount | None = None
+    home_loan_interest: ContextAmount | None = None
+    capital_gains: ContextAmount | None = None
+    other_income: ContextAmount | None = None
+
+
 class ChatRequest(BaseModel):
     messages: List[ChatMessage]
-    user_context: Optional[dict] = None
+    user_context: TaxChatContext | None = None
 
 def get_ca_expert_fallback(query: str, context: Optional[dict] = None) -> str:
     """
@@ -161,6 +174,7 @@ def chat_with_expert(
         raise HTTPException(status_code=400, detail="At least one message is required.")
 
     last_user_msg = chat_req.messages[-1].content.strip()
+    tax_context = chat_req.user_context.model_dump(exclude_none=True) if current_user and chat_req.user_context else None
 
     # If Gemini is configured, attempt AI inference
     if gemini_model:
@@ -174,10 +188,8 @@ def chat_with_expert(
             chat = gemini_model.start_chat(history=history)
 
             context_str = ""
-            if chat_req.user_context:
-                context_str = f"\n[User Verified Tax Context: {chat_req.user_context}]\n"
-            elif current_user:
-                context_str = f"\n[User Name: {current_user.full_name or current_user.email}]\n"
+            if tax_context:
+                context_str = f"\n[Tax amounts from the user's draft: {tax_context}]\n"
 
             system_instructions = (
                 f"You are an expert Indian Chartered Accountant (CA) named {BRAND_NAME} AI. "
@@ -196,5 +208,5 @@ def chat_with_expert(
             logger.warning(f"Gemini API invocation failed ({e}), falling back to CA expert engine.")
 
     # Graceful CA Expert fallback
-    reply = get_ca_expert_fallback(last_user_msg, chat_req.user_context)
+    reply = get_ca_expert_fallback(last_user_msg, tax_context)
     return {"reply": reply}

@@ -47,8 +47,8 @@ class Settings(BaseSettings):
     BACKEND_URL: str = os.getenv("BACKEND_URL", "http://localhost:8000")
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
     
-    # Firebase project ID for verifying Google login ID tokens
-    FIREBASE_PROJECT_ID: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    # Web client ID for verifying Sign in with Google ID tokens.
+    GOOGLE_CLIENT_ID: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
     
     @field_validator("JWT_SECRET_KEY")
     @classmethod

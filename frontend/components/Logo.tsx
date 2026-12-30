@@ -2,11 +2,13 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { BRAND_NAME } from '@/lib/brand';
+import wordmark from '@/public/taxva-wordmark.webp';
 
 interface LogoProps {
   className?: string;
   size?: 'sm' | 'md' | 'lg';
   href?: string;
+  eager?: boolean;
 }
 
 const sizes = {
@@ -15,14 +17,13 @@ const sizes = {
   lg: 'w-40',
 };
 
-export function Logo({ className, size = 'md', href = '/' }: LogoProps) {
+export function Logo({ className, size = 'md', href = '/', eager = false }: LogoProps) {
   const content = (
     <Image
-      src="/taxva-wordmark.webp"
+      src={wordmark}
       alt={BRAND_NAME}
-      width={548}
-      height={138}
       className={cn('block h-auto', sizes[size])}
+      loading={eager ? 'eager' : undefined}
       unoptimized
     />
   );

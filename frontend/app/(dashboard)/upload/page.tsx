@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { CURRENT_ASSESSMENT_YEAR } from '@/lib/assessmentYear';
+import { authApiUrl, authResponse, getSessionToken } from '@/lib/auth-session';
 
 export default function UploadPage() {
   const [isDragging, setIsDragging] = useState(false);
@@ -38,24 +39,20 @@ export default function UploadPage() {
     setErrorMessage('');
     router.prefetch('/review');
     try {
-      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+      const token = getSessionToken();
+      if (!token) throw new Error('Log in to import Form 16.');
       const formData = new FormData();
       const isBatch = files.length > 1;
       for (const file of files) formData.append(isBatch ? 'files' : 'file', file);
 
-      const response = await fetch(`${API_URL}/api/upload/form16${isBatch ? '/batch' : ''}`, {
+      const response = await fetch(`${authApiUrl}/api/upload/form16${isBatch ? '/batch' : ''}`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` },
         body: formData,
       });
 
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => null);
-        throw new Error(errJson?.detail || 'Upload failed. Please check your PDF and try again.');
-      }
-
-      const data = await response.json();
+      const data = await authResponse<{ parsed_data: unknown }>(response, 'Upload failed. Check your PDF and try again.');
+      if (getSessionToken() !== token) return;
       
       localStorage.setItem('parsedTaxData', JSON.stringify(data.parsed_data));
       setStatus('success');
