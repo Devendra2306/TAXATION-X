@@ -10,7 +10,7 @@ from app.core.audit import record_audit
 from app.core.security import create_access_token, get_password_hash
 from app.database import Base, get_db
 from app.main import app
-from app.main_limiter import _dep_buckets, _prune_dep_buckets, limiter
+from app.main_limiter import _prune_dep_buckets, limiter
 from app.models.ais_record import AisRecord
 from app.models.chat import ChatMessage, ChatSession
 from app.models.user import User
@@ -145,19 +145,21 @@ def test_request_context_headers_validation_and_readiness(client):
     assert bad_res.headers.get("x-request-id") == "trace-bad-422"
 
 
-def test_rate_limiter_prunes_stale_buckets():
-    _dep_buckets.clear()
-    now = time.monotonic()
-    _dep_buckets["10.0.0.1:/old"] = deque([now - 500.0])
-    _dep_buckets["10.0.0.2:/fresh"] = deque([now - 1.0])
-
+def test_rate_limiter_prunes_stale_buckets(monkeypatch):
     import app.main_limiter as ml
-    ml._last_prune_at = 0.0
+
+    now = time.monotonic()
+    test_buckets = {
+        "10.0.0.1:/old": deque([now - 500.0]),
+        "10.0.0.2:/fresh": deque([now - 1.0]),
+    }
+    monkeypatch.setattr(ml, "_dep_buckets", test_buckets)
+    monkeypatch.setattr(ml, "_last_prune_at", now - ml._PRUNE_INTERVAL_SECONDS - 1.0)
+
     _prune_dep_buckets(now, now - 60.0)
 
-    assert "10.0.0.1:/old" not in _dep_buckets
-    assert "10.0.0.2:/fresh" in _dep_buckets
-    _dep_buckets.clear()
+    assert "10.0.0.1:/old" not in test_buckets
+    assert "10.0.0.2:/fresh" in test_buckets
 
 
 def test_ais_and_chat_sessions_pagination(client, db_session):
